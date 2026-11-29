@@ -1,3 +1,4 @@
+import { dnIcon } from './icons.js';
 import { icon } from './i18n.js';
 import { REAL_ADHAN_LIBRARY } from './soundAndSync.js';
 import { SUPER_ADMIN_EMAIL } from './db.js';
@@ -161,7 +162,7 @@ export function renderSoundTab(state) {
       <div style="margin-bottom:1.1rem;padding:0.95rem 1.15rem;border-radius:1.2rem;background:rgba(255,23,68,0.12);border:1px solid rgba(255,23,68,0.4);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
           <label style="font-size:0.82rem;font-weight:800;color:#fff;">
-            🔊 Audio Booster Loudness Channel: <span style="color:var(--red);font-size:0.95rem;">${volPct}% (High Volume Boost)</span>
+            ${dnIcon('volume',16)} Audio Booster Loudness Channel: <span style="color:var(--red);font-size:0.95rem;">${volPct}% (High Volume Boost)</span>
           </label>
           <span style="font-size:0.7rem;color:var(--silver);">Powered by Web Audio Dynamic Limiter</span>
         </div>
@@ -169,18 +170,18 @@ export function renderSoundTab(state) {
       </div>
 
       <div id="dn-test-panel" style="margin-bottom:1.1rem;padding:0.95rem 1.15rem;border-radius:1.2rem;background:rgba(255,255,255,0.06);border:1px solid rgba(192,192,192,0.35);">
-        <div style="font-size:0.9rem;font-weight:900;margin-bottom:0.2rem;">🧪 Prayer Tone Test Lab</div>
+        <div style="font-size:0.9rem;font-weight:900;margin-bottom:0.2rem;">${dnIcon('flask',16)} Prayer Tone Test Lab</div>
         <div style="font-size:0.7rem;color:var(--silver);margin-bottom:0.7rem;">Test the Adhan, notification and location without waiting for prayer time.</div>
         <select id="test-tone" class="glass-input" style="background:#111;margin-bottom:0.6rem;">
           ${REAL_ADHAN_LIBRARY.map(s => `<option value="${s.id}" ${(settings.selectedSound||'makkah_ali_mulla')===s.id?'selected':''}>${s.name}</option>`).join('')}
         </select>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.5rem;">
-          <button id="test-start-btn" class="btn-electric">▶ Start Tone</button>
-          <button id="test-stop-btn" class="btn-electric" style="background:rgba(255,255,255,0.18);box-shadow:none;">■ Stop Tone</button>
+          <button id="test-start-btn" class="btn-electric">${dnIcon('play',16)} Start Tone</button>
+          <button id="test-stop-btn" class="btn-electric" style="background:rgba(255,255,255,0.18);box-shadow:none;">${dnIcon('stop',16)} Stop Tone</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
-          <button id="test-notify-btn" class="btn-electric" style="background:rgba(255,255,255,0.12);box-shadow:none;">🔔 Test Notification</button>
-          <button id="test-loc-btn" class="btn-electric" style="background:rgba(255,255,255,0.12);box-shadow:none;">📍 Test Location</button>
+          <button id="test-notify-btn" class="btn-electric" style="background:rgba(255,255,255,0.12);box-shadow:none;">${dnIcon('bell',16)} Test Notification</button>
+          <button id="test-loc-btn" class="btn-electric" style="background:rgba(255,255,255,0.12);box-shadow:none;">${dnIcon('pin',16)} Test Location</button>
         </div>
         <div id="test-status" style="font-size:0.74rem;color:var(--silver);margin-top:0.6rem;">Ready.</div>
       </div>
@@ -242,22 +243,22 @@ export function renderSettingsAndAdminTab(state, activeUser) {
     </div>`).join('');
   const powerPanel = `
       <div id="dn-power-panel" class="noor-glass-card">
-        <h3 style="font-size:1rem;font-weight:900;margin-bottom:0.2rem;">⚙ Power Settings</h3>
+        <h3 style="font-size:1rem;font-weight:900;margin-bottom:0.2rem;">${dnIcon('gear',16)} Power Settings</h3>
         <div id="dn-set-status" style="font-size:0.74rem;color:var(--silver);margin-bottom:0.9rem;">Changes save automatically.</div>
 
-        <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">🔔 Alerts & Vibration</div>
+        <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">${dnIcon('bell',16)} Alerts & Vibration</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.5rem;">
           <select id="dn-pre-min" style="${inp}background:#111;">
             ${[0, 5, 10, 15, 20, 30].map(m => `<option value="${m}" ${preMin === m ? 'selected' : ''}>${m === 0 ? 'No reminder before prayer' : m + ' min before each prayer'}</option>`).join('')}
           </select>
-          <button id="dn-vibe-toggle" style="padding:0.7rem;border:none;border-radius:0.8rem;background:${vibeOn ? 'var(--red)' : 'rgba(255,255,255,0.15)'};color:#fff;font-weight:800;font-size:0.78rem;cursor:pointer;">${vibeOn ? '📳 Vibration ON' : '📴 Vibration OFF'}</button>
+          <button id="dn-vibe-toggle" style="padding:0.7rem;border:none;border-radius:0.8rem;background:${vibeOn ? 'var(--red)' : 'rgba(255,255,255,0.15)'};color:#fff;font-weight:800;font-size:0.78rem;cursor:pointer;">${vibeOn ? `${dnIcon('vibrate',15)} Vibration ON` : `${dnIcon('vibrateOff',15)} Vibration OFF`}</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:1.1rem;">
-          <button id="dn-notif-enable" style="padding:0.7rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">🔔 Enable Notifications</button>
-          <button id="dn-vibe-test" style="padding:0.7rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">📳 Test Vibration</button>
+          <button id="dn-notif-enable" style="padding:0.7rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">${dnIcon('bell',16)} Enable Notifications</button>
+          <button id="dn-vibe-test" style="padding:0.7rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">${dnIcon('vibrate',16)} Test Vibration</button>
         </div>
 
-        <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">🔐 Change My PIN</div>
+        <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">${dnIcon('lock',16)} Change My PIN</div>
         <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:0.45rem;margin-bottom:${isSuperAdmin ? '1.1rem' : '0'};">
           <input id="dn-old-pin" type="password" inputmode="numeric" maxlength="4" placeholder="Current PIN" style="${inp}" />
           <input id="dn-new-pin" type="password" inputmode="numeric" maxlength="4" placeholder="New PIN" style="${inp}" />
@@ -265,7 +266,7 @@ export function renderSettingsAndAdminTab(state, activeUser) {
         </div>
 
         ${isSuperAdmin ? `
-          <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">👥 Manage Client Profiles</div>
+          <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">${dnIcon('users',16)} Manage Client Profiles</div>
           ${clientRows || '<div style="font-size:0.75rem;color:var(--silver);">No client profiles registered yet.</div>'}
           <div style="font-size:0.68rem;color:var(--silver);">Delete a client from the Super Administrator card below.</div>
         ` : ''}

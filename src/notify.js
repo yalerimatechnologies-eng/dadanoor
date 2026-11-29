@@ -33,14 +33,14 @@ async function show(title, opts) {
 }
 
 export function notifyPrayer(title, body) {
-  return show('🕌 ' + title, {
-    body: body + '\n✨ May Allah accept your prayers',
+  return show('' + title, {
+    body: body + '\nMay Allah accept your prayers',
     icon: ICON, badge: ICON,
     tag: 'dn-' + Date.now(),
     renotify: true,
     requireInteraction: true,
     vibrate: [600, 300, 600, 300, 900],
-    actions: [{ action: 'open', title: '📖 Open App' }, { action: 'stop', title: '🔇 Stop Adhan' }]
+    actions: [{ action: 'open', title: 'Open App' }, { action: 'stop', title: 'Stop Adhan' }]
   });
 }
 
@@ -51,12 +51,12 @@ export function notifyReminder(title, body) {
     tag: 'dn-rem-' + Date.now(),
     renotify: true,
     vibrate: [300, 150, 300],
-    actions: [{ action: 'open', title: '📖 Open App' }]
+    actions: [{ action: 'open', title: 'Open App' }]
   });
 }
 
 export function notifyStatus(text) {
-  return show('🕌 DADA NOOR • Prayer Times', {
+  return show('DADA NOOR • Prayer Times', {
     body: text,
     icon: ICON, badge: ICON,
     tag: 'dn-status',
