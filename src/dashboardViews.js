@@ -1,3 +1,4 @@
+import { renderNotifPanel, renderCloudPanel } from './cloudUi.js';
 import { dnIcon } from './icons.js';
 import { icon } from './i18n.js';
 import { REAL_ADHAN_LIBRARY } from './soundAndSync.js';
@@ -248,9 +249,7 @@ export function renderSettingsAndAdminTab(state, activeUser) {
 
         <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">${dnIcon('bell',16)} Alerts & Vibration</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.5rem;">
-          <select id="dn-pre-min" style="${inp}background:#111;">
-            ${[0, 5, 10, 15, 20, 30].map(m => `<option value="${m}" ${preMin === m ? 'selected' : ''}>${m === 0 ? 'No reminder before prayer' : m + ' min before each prayer'}</option>`).join('')}
-          </select>
+          <div style="font-size:0.74rem;color:var(--silver);align-self:center;">Reminder times are managed in Notification Center below.</div>
           <button id="dn-vibe-toggle" style="padding:0.7rem;border:none;border-radius:0.8rem;background:${vibeOn ? 'var(--red)' : 'rgba(255,255,255,0.15)'};color:#fff;font-weight:800;font-size:0.78rem;cursor:pointer;">${vibeOn ? `${dnIcon('vibrate',15)} Vibration ON` : `${dnIcon('vibrateOff',15)} Vibration OFF`}</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:1.1rem;">
@@ -275,6 +274,8 @@ export function renderSettingsAndAdminTab(state, activeUser) {
   return `
     <div style="display:flex;flex-direction:column;gap:1.1rem;">
       ${powerPanel}
+      ${renderNotifPanel(state)}
+      ${renderCloudPanel(state, isSuperAdmin)}
       <div class="noor-glass-card">
         <h3 style="font-size:1rem;font-weight:900;margin-bottom:0.9rem;display:flex;align-items:center;gap:0.45rem;">
           ${icon('compass',18)} Worldwide GPS Location • Offline Prayer Engine

@@ -1,3 +1,5 @@
+import { notifCfg, setNotifConfig, NOTIF_DEFAULTS, notifState, requestNotifPermission, clearStatusNotification, fillTpl } from './notify.js';
+import { cloudCfg, saveCloudCfg, cloudCheck, cloudGetSettings, cloudPutSettings, cloudPutProfiles, cloudCountProfiles } from './cloud.js';
 import { dnIcon } from './icons.js';
 import './install.js';
 import { setupDeviceAccess, notifyPrayer, notifyStatus, notifyReminder } from './notify.js';
@@ -57,7 +59,7 @@ export async function initApp() {
 
     evaluateAlarms(schedule, state.settings, state.now, (alarmInfo) => {
       state.activeAlertBanner = alarmInfo;
-      notifyPrayer(alarmInfo.title, alarmInfo.label);
+      dnPrayerNotify(alarmInfo);
       state.liveAdhanPlaying = alarmInfo.sound;
       playLoudRealAdhan(alarmInfo.sound, state.settings.alarmVolume || 1.6, null, () => {
         state.liveAdhanPlaying = null;
@@ -498,6 +500,7 @@ function autoLocate() {
 function pushStatus() {
   try {
     if (!state.settings) return;
+    if (notifCfg(state.settings).persistent === false) return;
     const s = computePrayers(state.settings.lat, state.settings.lng, new Date(), state.settings.method, state.settings.asrMethod, state.settings.adjustments);
     notifyStatus('Next: ' + t(s.nextPrayer) + ' at ' + fmt(s.nextPrayerTime) + ' • ' + state.settings.locationName);
   } catch {}
@@ -566,7 +569,7 @@ const dnFiredPre = new Set();
 setInterval(() => {
   if (!state.settings) return;
   window.__dnVibe = state.settings.vibrate !== false;
-  const mins = state.settings.preReminderMin ?? 10;
+  const mins = 0;
   if (!mins) return;
   const now = new Date();
   const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
@@ -659,6 +662,213 @@ document.addEventListener('click', async (e) => {
       dnSetOverride(id, { name: p.name });
       render();
     }
+    return;
+  }
+});
+
+/* dn-notif-center: powerful notifications, settings control and cloud sync */
+const dnFiredN = new Set();
+let dnSyncFailUntil = 0;
+
+function dnVars(key, time, mins) {
+  return { prayer: t(key), time: fmt(time), minutes: mins, location: state.settings.locationName };
+}
+
+function dnPrayerNotify(info) {
+  const cfg = setNotifConfig(state.settings);
+  const m = /(FAJR|SUNRISE|DHUHR|ASR|MAGHRIB|ISHA)/i.exec(info.title + ' ' + info.label);
+  const key = m ? m[1].toLowerCase() : null;
+  if (key && cfg.perPrayer[key] === false) return;
+  if (info.isAdhan) {
+    if (!cfg.prayerAlert) return;
+    const sch = computePrayers(state.settings.lat, state.settings.lng, new Date(), state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+    const item = key && sch.list.find(x => x.key === key);
+    const v = { prayer: key ? t(key) : '', time: item ? fmt(item.time) : fmt(new Date()), minutes: 0, location: state.settings.locationName };
+    notifyPrayer(fillTpl(cfg.titleTpl, v), fillTpl(cfg.bodyTpl, v));
+  } else {
+    notifyReminder(info.title, info.label);
+  }
+}
+
+setInterval(() => {
+  if (!state.settings) return;
+  const cfg = setNotifConfig(state.settings);
+  if (!cfg.preMins.length) return;
+  const now = new Date();
+  const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+  const day = now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate();
+  sch.list.forEach(({ key, time }) => {
+    if (cfg.perPrayer[key] === false) return;
+    cfg.preMins.forEach(m => {
+      const rt = new Date(time.getTime() - m * 60000);
+      const id = day + '-' + key + '-n-' + m;
+      const late = now.getTime() - rt.getTime();
+      if (late >= 0 && late < 120000 && !dnFiredN.has(id)) {
+        dnFiredN.add(id);
+        const v = dnVars(key, time, m);
+        notifyReminder(fillTpl(cfg.preTitleTpl, v), fillTpl(cfg.preBodyTpl, v));
+        try { if (cfg.vibrate && window.__dnVibe !== false && navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch {}
+      }
+    });
+  });
+}, 1000);
+
+async function dnSaveNotif(patch) {
+  state.settings.notif = { ...notifCfg(state.settings), ...patch };
+  await saveSettings(state.settings);
+  setNotifConfig(state.settings);
+}
+
+/* ---- cloud sync (settings + profile list; PINs are never uploaded) ---- */
+const DN_SYNC_KEYS = ['notif', 'alarms', 'advanceReminders', 'selectedSound', 'alarmVolume', 'vibrate', 'worshipState', 'lang', 'preReminderMin'];
+let dnLastHash = '', dnLastProf = '', dnSyncedFor = null, dnBusy = false;
+
+function dnPick() {
+  const o = {};
+  DN_SYNC_KEYS.forEach(k => { if (state.settings && state.settings[k] !== undefined) o[k] = state.settings[k]; });
+  return o;
+}
+
+async function dnCloudSync(manual) {
+  if (dnBusy) return { skipped: true };
+  if (!state.settings || !state.isAuthenticated || !state.activeUser) return { skipped: true };
+  if (!navigator.onLine) return { skipped: true };
+  if (!manual && Date.now() < dnSyncFailUntil) return { skipped: true };
+  dnBusy = true;
+  try {
+    const id = 'cfg:' + (state.activeUser.email || 'device');
+    if (dnSyncedFor !== id) {
+      const r = await cloudGetSettings(id);
+      if (!r.ok) { dnSyncFailUntil = Date.now() + 60000; return r; }
+      dnSyncedFor = id;
+      if (r.row && r.row.data) {
+        Object.assign(state.settings, r.row.data);
+        await saveSettings(state.settings);
+        dnLastHash = JSON.stringify(dnPick());
+        setNotifConfig(state.settings);
+        render();
+      } else { dnLastHash = ''; }
+    }
+    const hash = JSON.stringify(dnPick());
+    let res = { ok: true, idle: true };
+    if (manual || hash !== dnLastHash) {
+      res = await cloudPutSettings(id, dnPick());
+      if (res.ok) dnLastHash = hash; else dnSyncFailUntil = Date.now() + 60000;
+    }
+    const plist = JSON.stringify((state.profiles || []).map(p => [p.id, p.name, p.email, p.role]));
+    if (res.ok && (manual || plist !== dnLastProf)) {
+      const pr = await cloudPutProfiles((state.profiles || []).map(p => ({ id: p.id, name: p.name, email: p.email, role: p.role })));
+      if (pr.ok) dnLastProf = plist; else { dnSyncFailUntil = Date.now() + 60000; res = pr; }
+    }
+    return res;
+  } catch (err) {
+    dnSyncFailUntil = Date.now() + 60000;
+    return { ok: false, status: 0 };
+  } finally { dnBusy = false; }
+}
+
+setInterval(() => { if (cloudCfg().auto) dnCloudSync(false).catch(() => {}); }, 6000);
+window.addEventListener('online', () => { dnSyncFailUntil = 0; });
+
+/* ---- Settings controls ---- */
+document.addEventListener('click', async (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  const nc = (m) => { const el = document.getElementById('dn-nc-status'); if (el) el.textContent = m; };
+  const cl = (m) => { const el = document.getElementById('dn-cl-status'); if (el) el.textContent = m; };
+  if (!state.settings) return;
+  const cfg = notifCfg(state.settings);
+
+  if (q('#dn-nc-enable')) {
+    await setupDeviceAccess();
+    const p = await requestNotifPermission();
+    render();
+    nc(p === 'granted' ? 'Notifications are allowed.' : p === 'denied' ? 'Blocked by the browser. Follow the steps above, then tap Enable Notifications again.' : 'Permission not granted yet.');
+    if (p === 'granted') pushStatus();
+    return;
+  }
+  if (q('#dn-nc-test-prayer') || q('#dn-nc-test-rem')) {
+    if (notifState() !== 'granted') { nc('Notifications are not allowed yet. Tap Enable Notifications first.'); return; }
+    const v = { prayer: t('dhuhr'), time: fmt(new Date()), minutes: cfg.preMins[0] || 10, location: state.settings.locationName };
+    if (q('#dn-nc-test-prayer')) await notifyPrayer(fillTpl(cfg.titleTpl, v), fillTpl(cfg.bodyTpl, v));
+    else await notifyReminder(fillTpl(cfg.preTitleTpl, v), fillTpl(cfg.preBodyTpl, v));
+    nc('Test sent. Pull down your notification bar to see it.');
+    return;
+  }
+  const tgl = q('[data-nc-toggle]');
+  if (tgl) {
+    const k = tgl.dataset.ncToggle;
+    const on = !cfg[k];
+    await dnSaveNotif({ [k]: on });
+    if (k === 'persistent') { if (on) pushStatus(); else clearStatusNotification(); }
+    render();
+    nc('Saved.');
+    return;
+  }
+  const pc = q('[data-nc-prayer]');
+  if (pc) {
+    const k = pc.dataset.ncPrayer;
+    await dnSaveNotif({ perPrayer: { ...cfg.perPrayer, [k]: cfg.perPrayer[k] === false } });
+    render();
+    nc('Saved.');
+    return;
+  }
+  if (q('#dn-nc-save-mins')) {
+    const v = document.getElementById('dn-nc-mins').value || '';
+    const arr = [...new Set((v.match(/\d+/g) || []).map(Number).filter(n => n >= 1 && n <= 180))].sort((a, b) => b - a).slice(0, 6);
+    await dnSaveNotif({ preMins: arr });
+    render();
+    nc(arr.length ? 'Reminders set: ' + arr.join(', ') + ' minutes before each prayer.' : 'Reminders before prayer are off.');
+    return;
+  }
+  if (q('#dn-nc-save-tpl')) {
+    const g = (id, d) => (document.getElementById(id).value || '').trim() || d;
+    await dnSaveNotif({
+      titleTpl: g('dn-nc-t1', NOTIF_DEFAULTS.titleTpl), bodyTpl: g('dn-nc-t2', NOTIF_DEFAULTS.bodyTpl),
+      preTitleTpl: g('dn-nc-t3', NOTIF_DEFAULTS.preTitleTpl), preBodyTpl: g('dn-nc-t4', NOTIF_DEFAULTS.preBodyTpl)
+    });
+    render();
+    nc('Wording saved.');
+    return;
+  }
+  if (q('#dn-nc-reset-tpl')) {
+    await dnSaveNotif({ titleTpl: NOTIF_DEFAULTS.titleTpl, bodyTpl: NOTIF_DEFAULTS.bodyTpl, preTitleTpl: NOTIF_DEFAULTS.preTitleTpl, preBodyTpl: NOTIF_DEFAULTS.preBodyTpl });
+    render();
+    nc('Wording reset.');
+    return;
+  }
+
+  if (q('#dn-cl-save')) {
+    const url = (document.getElementById('dn-cl-url').value || '').trim();
+    const key = (document.getElementById('dn-cl-key').value || '').trim();
+    if (!/^https:\/\//.test(url) || key.length < 20) { cl('Enter a valid https project URL and key.'); return; }
+    saveCloudCfg({ url, key });
+    cl('Connection saved.');
+    return;
+  }
+  if (q('#dn-cl-auto')) {
+    saveCloudCfg({ auto: !cloudCfg().auto });
+    render();
+    cl(cloudCfg().auto ? 'Auto-sync is ON.' : 'Auto-sync is OFF.');
+    return;
+  }
+  if (q('#dn-cl-test')) {
+    cl('Checking...');
+    const r = await cloudCheck();
+    const vals = Object.values(r.tables);
+    const line = Object.entries(r.tables).map(([k, v]) => k + ': ' + v).join(', ');
+    if (vals.every(v => v === 'ok')) cl('Connected. ' + line + (r.profiles !== null ? '. Cloud profiles: ' + r.profiles : ''));
+    else if (vals.includes('offline')) cl('No connection to Supabase. Check your internet.');
+    else if (vals.includes('missing')) cl('Tables missing (' + line + '). Run the SQL in Supabase SQL Editor once.');
+    else if (vals.includes('blocked')) cl('Access blocked by security rules (' + line + '). Re-run the SQL.');
+    else cl(line);
+    return;
+  }
+  if (q('#dn-cl-sync')) {
+    cl('Syncing...');
+    const r = await dnCloudSync(true);
+    if (r.skipped) cl('Log in and make sure you are online, then try again.');
+    else if (r.ok) { const n = await cloudCountProfiles(); cl('Synced.' + (n !== null ? ' Cloud profiles: ' + n : '')); }
+    else cl('Sync failed (status ' + (r.status || 'offline') + '). Use Test connection for details.');
     return;
   }
 });

@@ -1,12 +1,12 @@
-const CACHE = 'dn-v6';
-const CORE = ['./','./index.html','./manifest.json','./src/app.js','./src/db.js','./src/i18n.js','./src/prayerEngine.js','./src/soundAndSync.js','./src/dashboardViews.js','./src/notify.js','./src/icons.js','./src/install.js','./src/styles.css','./public/dadanoor.png','./public/audio/makkah.mp3','./public/audio/madina.mp3','./public/audio/fajr.mp3','./public/audio/alaqsa.mp3'];
+const CACHE = 'dn-v7';
+const CORE = ['./','./index.html','./manifest.json','./src/app.js','./src/db.js','./src/i18n.js','./src/prayerEngine.js','./src/soundAndSync.js','./src/dashboardViews.js','./src/notify.js','./src/cloud.js','./src/cloudUi.js','./src/icons.js','./src/install.js','./src/styles.css','./public/dadanoor.png','./public/audio/makkah.mp3','./public/audio/madina.mp3','./public/audio/fajr.mp3','./public/audio/alaqsa.mp3'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE && x !== 'dn-flags').map(x => caches.delete(x)))).then(() => self.clients.claim()));
 });
 
 async function audioFast(req) {
@@ -69,12 +69,20 @@ self.addEventListener('notificationclick', e => {
   }));
 });
 
+async function dnPersistent() {
+  try {
+    const c = await caches.open('dn-flags');
+    const r = await c.match(self.location.origin + '/dn-flag-persistent');
+    return r ? (await r.text()) !== '0' : true;
+  } catch (err) { return true; }
+}
+
 self.addEventListener('notificationclose', e => {
   const n = e.notification;
   if (n.tag === 'dn-status') {
-    e.waitUntil(self.registration.showNotification(n.title, {
+    e.waitUntil(dnPersistent().then(on => on ? self.registration.showNotification(n.title, {
       body: n.body, icon: './public/dadanoor.png', badge: './public/dadanoor.png',
       tag: 'dn-status', silent: true, requireInteraction: true
-    }));
+    }) : null));
   }
 });
