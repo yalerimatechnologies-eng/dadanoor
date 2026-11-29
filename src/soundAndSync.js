@@ -5,34 +5,10 @@ let audioSourceNode = null;
 const firedAlarmIds = new Set();
 
 export const REAL_ADHAN_LIBRARY = [
-  {
-    id: 'makkah_ali_mulla',
-    name: 'Mecca Grand Mosque (Sheikh Ali Ahmad Mulla)',
-    reciter: 'Sheikh Ali Mulla (Muazzin of Masjid al-Haram)',
-    url: 'https://cdn.aladhan.com/audio/adhans/makkah.mp3',
-    fallbackUrl: 'https://ia800204.us.archive.org/24/items/AdhanMakkah/Adhan_Makkah.mp3'
-  },
-  {
-    id: 'madinah_nabawi',
-    name: 'Medina Prophet Mosque (Masjid an-Nabawi)',
-    reciter: 'Sheikh Essam Bukhari',
-    url: 'https://cdn.aladhan.com/audio/adhans/madina.mp3',
-    fallbackUrl: 'https://ia800707.us.archive.org/16/items/Athan_201605/madina.mp3'
-  },
-  {
-    id: 'makkah_fajr',
-    name: 'Mecca Grand Mosque Dawn Adhan (As-Salatu Khayrun Mina-Nawm)',
-    reciter: 'Sheikh Ali Mulla (Fajr Special)',
-    url: 'https://cdn.aladhan.com/audio/adhans/fajr.mp3',
-    fallbackUrl: 'https://ia800204.us.archive.org/24/items/AdhanMakkah/Adhan_Makkah.mp3'
-  },
-  {
-    id: 'al_aqsa',
-    name: 'Al-Aqsa Mosque Jerusalem Adhan',
-    reciter: 'Sheikh Naji Qazzaz',
-    url: 'https://cdn.aladhan.com/audio/adhans/alaqsa.mp3',
-    fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/makkah.mp3'
-  }
+  { id: 'makkah_ali_mulla', name: 'Mecca Grand Mosque (Sheikh Ali Ahmad Mulla)', reciter: 'Sheikh Ali Mulla (Muazzin of Masjid al-Haram)', url: './public/audio/makkah.mp3', fallbackUrl: './public/audio/makkah.mp3' },
+  { id: 'madinah_nabawi', name: 'Medina Prophet Mosque (Masjid an-Nabawi)', reciter: 'Sheikh Essam Bukhari', url: './public/audio/madina.mp3', fallbackUrl: './public/audio/makkah.mp3' },
+  { id: 'makkah_fajr', name: 'Mecca Grand Mosque Dawn Adhan (As-Salatu Khayrun Mina-Nawm)', reciter: 'Sheikh Ali Mulla (Fajr Special)', url: './public/audio/fajr.mp3', fallbackUrl: './public/audio/makkah.mp3' },
+  { id: 'al_aqsa', name: 'Al-Aqsa Mosque Jerusalem Adhan', reciter: 'Sheikh Naji Qazzaz', url: './public/audio/alaqsa.mp3', fallbackUrl: './public/audio/makkah.mp3' }
 ];
 
 export function stopAdhanPlayback() {
@@ -93,6 +69,7 @@ export function playLoudRealAdhan(soundId = 'makkah_ali_mulla', volumeMultiplier
     }
   });
 
+  audio.onerror = () => { console.warn('Adhan file missing: ' + src); };
   if (onEnded) audio.onended = onEnded;
   return audio;
 }
@@ -123,7 +100,7 @@ export function evaluateAlarms(schedule, settings, now, onTrigger) {
   schedule.list.forEach(({ key, time }) => {
     if (settings.alarms?.[key]) {
       const mainId = `${dayKey}-${key}-adhan-${curH}:${curM}`;
-      if (time.getHours() === curH && time.getMinutes() === curM && now.getSeconds() < 12 && !firedAlarmIds.has(mainId)) {
+      if (time.getHours() === curH && time.getMinutes() === curM && now.getSeconds() < 59 && !firedAlarmIds.has(mainId)) {
         firedAlarmIds.add(mainId);
         const adhanTrack = key === 'fajr' ? 'makkah_fajr' : (settings.selectedSound || 'makkah_ali_mulla');
         onTrigger({
@@ -140,7 +117,7 @@ export function evaluateAlarms(schedule, settings, now, onTrigger) {
       if (!rem.enabled) return;
       const remTime = new Date(time.getTime() - rem.minutesBefore * 60000);
       const remId = `${dayKey}-${key}-${rem.id}-${curH}:${curM}`;
-      if (remTime.getHours() === curH && remTime.getMinutes() === curM && now.getSeconds() < 12 && !firedAlarmIds.has(remId)) {
+      if (remTime.getHours() === curH && remTime.getMinutes() === curM && now.getSeconds() < 59 && !firedAlarmIds.has(remId)) {
         firedAlarmIds.add(remId);
         onTrigger({
           title: `${rem.minutesBefore}m Warning: ${key.toUpperCase()} Prayer`,

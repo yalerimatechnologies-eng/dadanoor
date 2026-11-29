@@ -214,7 +214,7 @@ export function renderSettingsAndAdminTab(state, activeUser) {
     <div style="display:flex;flex-direction:column;gap:1.1rem;">
       <div class="noor-glass-card">
         <h3 style="font-size:1rem;font-weight:900;margin-bottom:0.9rem;display:flex;align-items:center;gap:0.45rem;">
-          ${icon('compass',18)} Live Location & AlAdhan Cloud Synchronizer
+          ${icon('compass',18)} Worldwide GPS Location • Offline Prayer Engine
         </h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.5rem;margin-bottom:1rem;">
           ${presets.map(loc => `
@@ -226,7 +226,7 @@ export function renderSettingsAndAdminTab(state, activeUser) {
         </div>
         <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;justify-content:space-between;padding-top:0.85rem;border-top:1px solid rgba(192,192,192,0.2);">
           <button id="sync-live-aladhan-btn" class="btn-electric" style="width:auto;padding:0.6rem 1.15rem;font-size:0.78rem;">
-            ${icon('check',16)} Synchronize Live with AlAdhan API
+            ${icon('check',16)} Detect My Location (GPS)
           </button>
           <span style="font-size:0.75rem;color:var(--silver);font-weight:700;">${aladhanStatus || 'Live AlAdhan API Verified'}</span>
         </div>

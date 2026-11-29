@@ -1,0 +1,9 @@
+{
+  "name": "DADA NOOR",
+  "short_name": "DADA NOOR",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#080808",
+  "theme_color": "#FF1744",
+  "icons": [{ "src": "public/dadanoor.png", "sizes": "512x512", "type": "image/png" }]
+}

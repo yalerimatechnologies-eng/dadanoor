@@ -1,3 +1,4 @@
+import { setupDeviceAccess, notifyPrayer, notifyStatus } from './notify.js';
 import { computePrayers, formatHijri } from './prayerEngine.js';
 import {
   getStoredData, registerClientProfile, deleteProfileLocal,
@@ -17,7 +18,7 @@ let state = {
   isAuthenticated: false,
   activeUser: null,
   errorMsg: '',
-  aladhanStatus: 'Syncing live timings...',
+  aladhanStatus: 'Offline engine • works worldwide',
   activeAlertBanner: null,
   liveAdhanPlaying: null,
   now: new Date()
@@ -28,7 +29,7 @@ function t(key) {
   return translations[lang]?.[key] || translations.en[key] || key;
 }
 
-const fmt = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const fmt = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 
 export async function initApp() {
   const data = await getStoredData();
@@ -54,6 +55,7 @@ export async function initApp() {
 
     evaluateAlarms(schedule, state.settings, state.now, (alarmInfo) => {
       state.activeAlertBanner = alarmInfo;
+      notifyPrayer(alarmInfo.title, alarmInfo.label);
       state.liveAdhanPlaying = alarmInfo.sound;
       playLoudRealAdhan(alarmInfo.sound, state.settings.alarmVolume || 1.6, null, () => {
         state.liveAdhanPlaying = null;
@@ -64,7 +66,7 @@ export async function initApp() {
 
     const clockEl = document.getElementById('live-clock');
     const cdEl = document.getElementById('live-countdown');
-    if (clockEl) clockEl.textContent = state.now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (clockEl) clockEl.textContent = state.now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true, second: '2-digit' });
     if (cdEl) {
       const diffSec = Math.max(0, Math.floor((schedule.nextPrayerTime.getTime() - state.now.getTime()) / 1000));
       const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
@@ -224,7 +226,7 @@ function renderDashboardView() {
 
         <div style="display:flex;align-items:center;gap:0.9rem;">
           <div style="text-align:right;">
-            <div id="live-clock" style="font-size:1.4rem;font-weight:900;font-family:monospace;">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+            <div id="live-clock" style="font-size:1.4rem;font-weight:900;font-family:monospace;">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true, second: '2-digit' })}</div>
             <div style="font-size:0.72rem;color:var(--silver);">${t('nextPrayer')}: <strong style="color:var(--red);">${t(schedule.nextPrayer)}</strong> (<span id="live-countdown">-${hrs}:${mins}:${secs}</span>)</div>
           </div>
           <button id="logout-btn" style="padding:0.55rem 0.9rem;border-radius:0.85rem;background:rgba(255,23,68,0.2);border:1px solid var(--red);color:#fff;font-size:0.74rem;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:0.35rem;">
@@ -441,7 +443,7 @@ function bindEvents() {
 
   const syncBtn = document.getElementById('sync-live-aladhan-btn');
   if (syncBtn) {
-    syncBtn.onclick = async () => {
+    syncBtn.onclick = async () => { await autoLocate(); return;
       state.aladhanStatus = 'Syncing live timings with AlAdhan API...';
       render();
       const live = await fetchLiveAlAdhanTimings(state.settings.lat, state.settings.lng);
@@ -461,3 +463,48 @@ function bindEvents() {
     };
   });
 }
+
+function pickMethod(lat, lng) {
+  if (lat > 22 && lat < 32 && lng > 24 && lng < 34) return 'Egyptian';
+  if (lat > 12 && lat < 32 && lng >= 34 && lng < 56) return 'UmmAlQura';
+  return 'MWL';
+}
+
+function autoLocate() {
+  return new Promise(resolve => {
+    if (!state.settings || !navigator.geolocation) { resolve(); return; }
+    state.aladhanStatus = 'Detecting your location...';
+    render();
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const lat = pos.coords.latitude, lng = pos.coords.longitude;
+      state.settings.lat = lat;
+      state.settings.lng = lng;
+      state.settings.locationName = 'My Location (' + lat.toFixed(2) + ', ' + lng.toFixed(2) + ')';
+      state.settings.method = pickMethod(lat, lng);
+      await saveSettings(state.settings);
+      state.aladhanStatus = 'Location updated. Prayer times match where you are now.';
+      render();
+      resolve();
+    }, () => {
+      state.aladhanStatus = 'Location blocked. Allow Location for this site in browser settings.';
+      render();
+      resolve();
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 600000 });
+  });
+}
+
+function pushStatus() {
+  try {
+    if (!state.settings) return;
+    const s = computePrayers(state.settings.lat, state.settings.lng, new Date(), state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+    notifyStatus('Next: ' + t(s.nextPrayer) + ' at ' + fmt(s.nextPrayerTime) + ' • ' + state.settings.locationName);
+  } catch {}
+}
+
+document.addEventListener('click', async function once() {
+  document.removeEventListener('click', once);
+  await setupDeviceAccess();
+  await autoLocate();
+  pushStatus();
+});
+setInterval(pushStatus, 60000);
