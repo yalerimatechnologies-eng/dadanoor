@@ -11,7 +11,21 @@ export const REAL_ADHAN_LIBRARY = [
   { id: 'al_aqsa', name: 'Al-Aqsa Mosque Jerusalem Adhan', reciter: 'Sheikh Naji Qazzaz', url: './public/audio/alaqsa.mp3', fallbackUrl: './public/audio/makkah.mp3' }
 ];
 
+let vibeTimer = null;
+function stopVibe() {
+  if (vibeTimer) { clearInterval(vibeTimer); vibeTimer = null; }
+  try { navigator.vibrate && navigator.vibrate(0); } catch {}
+}
+function startVibe() {
+  if (window.__dnVibe === false || !navigator.vibrate) return;
+  stopVibe();
+  const pat = [600, 300, 600, 300, 900, 600];
+  try { navigator.vibrate(pat); } catch {}
+  vibeTimer = setInterval(() => { try { navigator.vibrate(pat); } catch {} }, 3600);
+}
+
 export function stopAdhanPlayback() {
+  stopVibe();
   if (activeAudioElement) {
     try {
       activeAudioElement.pause();
@@ -32,6 +46,9 @@ export function playLoudRealAdhan(soundId = 'makkah_ali_mulla', volumeMultiplier
   audio.src = src;
   audio.preload = 'auto';
   activeAudioElement = audio;
+  audio.addEventListener('playing', startVibe);
+  audio.addEventListener('pause', stopVibe);
+  audio.addEventListener('ended', stopVibe);
 
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (Ctx) {

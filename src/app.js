@@ -1,4 +1,5 @@
-import { setupDeviceAccess, notifyPrayer, notifyStatus } from './notify.js';
+import './install.js';
+import { setupDeviceAccess, notifyPrayer, notifyStatus, notifyReminder } from './notify.js';
 import { computePrayers, formatHijri } from './prayerEngine.js';
 import {
   getStoredData, registerClientProfile, deleteProfileLocal,
@@ -33,7 +34,7 @@ const fmt = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'
 
 export async function initApp() {
   const data = await getStoredData();
-  state.profiles = data.profiles;
+  state.profiles = applyOverrides(data.profiles);
   state.settings = data.settings;
   const clients = state.profiles.filter(p => p.role === 'client');
   state.clientTab = clients.length > 0 ? 'login' : 'register';
@@ -548,4 +549,115 @@ window.addEventListener('load', () => {
   (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => {
     ['makkah', 'madina', 'fajr', 'alaqsa'].forEach(n => fetch('./public/audio/' + n + '.mp3').catch(() => {}));
   }, { timeout: 4000 });
+});
+
+/* dn-power-logic: reminders, vibration sync, PIN & profile management */
+function dnOverrides() { try { return JSON.parse(localStorage.getItem('dn_profile_overrides') || '{}'); } catch { return {}; } }
+function dnSetOverride(id, patch) {
+  const o = dnOverrides();
+  o[id] = { ...(o[id] || {}), ...patch };
+  try { localStorage.setItem('dn_profile_overrides', JSON.stringify(o)); } catch {}
+}
+function applyOverrides(list) { const o = dnOverrides(); return (list || []).map(p => o[p.id] ? { ...p, ...o[p.id] } : p); }
+function dnStatus(m) { const el = document.getElementById('dn-set-status'); if (el) el.textContent = m; }
+
+const dnFiredPre = new Set();
+setInterval(() => {
+  if (!state.settings) return;
+  window.__dnVibe = state.settings.vibrate !== false;
+  const mins = state.settings.preReminderMin ?? 10;
+  if (!mins) return;
+  const now = new Date();
+  const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+  const day = now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate();
+  sch.list.forEach(({ key, time }) => {
+    const rt = new Date(time.getTime() - mins * 60000);
+    const id = day + '-' + key + '-pre-' + mins;
+    if (rt.getHours() === now.getHours() && rt.getMinutes() === now.getMinutes() && !dnFiredPre.has(id)) {
+      dnFiredPre.add(id);
+      notifyReminder(mins + ' min to ' + t(key), t(key) + ' at ' + fmt(time) + ' • ' + state.settings.locationName + '\nPrepare for wudu and prayer.');
+      try { if (window.__dnVibe !== false && navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch {}
+    }
+  });
+}, 1000);
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'stop-adhan') {
+      stopAdhanPlayback(); state.liveAdhanPlaying = null; state.activeAlertBanner = null; render();
+    }
+  });
+}
+
+document.addEventListener('change', async (e) => {
+  if (e.target && e.target.id === 'dn-pre-min') {
+    state.settings.preReminderMin = parseInt(e.target.value, 10);
+    await saveSettings(state.settings);
+    dnStatus(state.settings.preReminderMin ? '✅ Reminder set: ' + state.settings.preReminderMin + ' min before every prayer.' : '✅ Pre-prayer reminders turned off.');
+  }
+});
+
+document.addEventListener('click', async (e) => {
+  const q = (sel) => e.target.closest && e.target.closest(sel);
+
+  if (q('#dn-vibe-toggle')) {
+    state.settings.vibrate = state.settings.vibrate === false ? true : false;
+    window.__dnVibe = state.settings.vibrate !== false;
+    await saveSettings(state.settings);
+    const b = document.getElementById('dn-vibe-toggle');
+    if (b) { b.textContent = window.__dnVibe ? '📳 Vibration ON' : '📴 Vibration OFF'; b.style.background = window.__dnVibe ? 'var(--red)' : 'rgba(255,255,255,0.15)'; }
+    dnStatus(window.__dnVibe ? '✅ Vibration during Adhan is ON.' : 'Vibration during Adhan is OFF.');
+    return;
+  }
+  if (q('#dn-vibe-test')) {
+    if (navigator.vibrate) { navigator.vibrate([600, 300, 600, 300, 900]); dnStatus('📳 Vibrating now.'); }
+    else dnStatus('❌ This browser does not support vibration.');
+    return;
+  }
+  if (q('#dn-notif-enable')) {
+    await setupDeviceAccess();
+    dnStatus('Notification permission: ' + (('Notification' in window) ? Notification.permission : 'unsupported'));
+    pushStatus();
+    return;
+  }
+  if (q('#dn-chpin-btn')) {
+    const oldPin = (document.getElementById('dn-old-pin').value || '').trim();
+    const newPin = (document.getElementById('dn-new-pin').value || '').trim();
+    if (!state.activeUser) return;
+    if (oldPin !== state.activeUser.pin) { dnStatus('❌ Current PIN is wrong.'); return; }
+    if (!/^\d{4}$/.test(newPin)) { dnStatus('❌ New PIN must be exactly 4 digits.'); return; }
+    state.activeUser.pin = newPin;
+    const me = state.profiles.find(p => p.id === state.activeUser.id);
+    if (me) me.pin = newPin;
+    dnSetOverride(state.activeUser.id, { pin: newPin });
+    document.getElementById('dn-old-pin').value = '';
+    document.getElementById('dn-new-pin').value = '';
+    dnStatus('✅ PIN changed. Use the new PIN next time you log in.');
+    return;
+  }
+  const rp = q('.dn-reset-pin');
+  if (rp) {
+    const id = rp.dataset.id;
+    const inp = document.querySelector('.dn-newpin-input[data-id="' + id + '"]');
+    const v = (inp && inp.value || '').trim();
+    if (!/^\d{4}$/.test(v)) { dnStatus('❌ Enter a 4-digit PIN for that client.'); return; }
+    const p = state.profiles.find(x => x.id === id);
+    if (p) p.pin = v;
+    dnSetOverride(id, { pin: v });
+    inp.value = '';
+    dnStatus('✅ PIN reset for ' + (p ? p.name : 'client') + '.');
+    return;
+  }
+  const rn = q('.dn-rename');
+  if (rn) {
+    const id = rn.dataset.id;
+    const p = state.profiles.find(x => x.id === id);
+    const nn = p && prompt('New name for this client:', p.name);
+    if (nn && nn.trim()) {
+      p.name = nn.trim();
+      dnSetOverride(id, { name: p.name });
+      render();
+    }
+    return;
+  }
 });

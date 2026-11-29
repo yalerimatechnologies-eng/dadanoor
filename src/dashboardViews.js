@@ -227,8 +227,53 @@ export function renderSettingsAndAdminTab(state, activeUser) {
     { name: 'London, UK', lat: 51.5072, lng: -0.1276, method: 'MWL' }
   ];
 
+  const esc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const preMin = settings.preReminderMin ?? 10;
+  const vibeOn = settings.vibrate !== false;
+  const inp = 'width:100%;padding:0.7rem 0.9rem;border-radius:0.8rem;background:rgba(255,255,255,0.08);border:1px solid rgba(192,192,192,0.35);color:#fff;font-size:0.85rem;outline:none;';
+  const clientRows = (profiles || []).filter(p => p.role !== 'superadmin').map(p => `
+    <div style="padding:0.7rem 0.9rem;border-radius:0.9rem;background:rgba(255,255,255,0.05);border:1px solid rgba(192,192,192,0.22);margin-bottom:0.5rem;">
+      <div style="font-size:0.82rem;font-weight:800;margin-bottom:0.45rem;">${esc(p.name)} <span style="color:var(--silver);font-weight:600;">(${esc(p.email)})</span></div>
+      <div style="display:grid;grid-template-columns:1fr auto auto;gap:0.4rem;">
+        <input class="dn-newpin-input" data-id="${esc(p.id)}" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit PIN" style="${inp}" />
+        <button class="dn-reset-pin" data-id="${esc(p.id)}" style="padding:0 0.8rem;border:none;border-radius:0.8rem;background:var(--red);color:#fff;font-weight:800;font-size:0.74rem;cursor:pointer;">Reset PIN</button>
+        <button class="dn-rename" data-id="${esc(p.id)}" style="padding:0 0.8rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:transparent;color:#fff;font-weight:800;font-size:0.74rem;cursor:pointer;">Rename</button>
+      </div>
+    </div>`).join('');
+  const powerPanel = `
+      <div id="dn-power-panel" class="noor-glass-card">
+        <h3 style="font-size:1rem;font-weight:900;margin-bottom:0.2rem;">⚙ Power Settings</h3>
+        <div id="dn-set-status" style="font-size:0.74rem;color:var(--silver);margin-bottom:0.9rem;">Changes save automatically.</div>
+
+        <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">🔔 Alerts & Vibration</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.5rem;">
+          <select id="dn-pre-min" style="${inp}background:#111;">
+            ${[0, 5, 10, 15, 20, 30].map(m => `<option value="${m}" ${preMin === m ? 'selected' : ''}>${m === 0 ? 'No reminder before prayer' : m + ' min before each prayer'}</option>`).join('')}
+          </select>
+          <button id="dn-vibe-toggle" style="padding:0.7rem;border:none;border-radius:0.8rem;background:${vibeOn ? 'var(--red)' : 'rgba(255,255,255,0.15)'};color:#fff;font-weight:800;font-size:0.78rem;cursor:pointer;">${vibeOn ? '📳 Vibration ON' : '📴 Vibration OFF'}</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:1.1rem;">
+          <button id="dn-notif-enable" style="padding:0.7rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">🔔 Enable Notifications</button>
+          <button id="dn-vibe-test" style="padding:0.7rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">📳 Test Vibration</button>
+        </div>
+
+        <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">🔐 Change My PIN</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:0.45rem;margin-bottom:${isSuperAdmin ? '1.1rem' : '0'};">
+          <input id="dn-old-pin" type="password" inputmode="numeric" maxlength="4" placeholder="Current PIN" style="${inp}" />
+          <input id="dn-new-pin" type="password" inputmode="numeric" maxlength="4" placeholder="New PIN" style="${inp}" />
+          <button id="dn-chpin-btn" style="padding:0 1rem;border:none;border-radius:0.8rem;background:var(--red);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;">Save</button>
+        </div>
+
+        ${isSuperAdmin ? `
+          <div style="font-size:0.82rem;font-weight:900;margin-bottom:0.45rem;">👥 Manage Client Profiles</div>
+          ${clientRows || '<div style="font-size:0.75rem;color:var(--silver);">No client profiles registered yet.</div>'}
+          <div style="font-size:0.68rem;color:var(--silver);">Delete a client from the Super Administrator card below.</div>
+        ` : ''}
+      </div>
+  `;
   return `
     <div style="display:flex;flex-direction:column;gap:1.1rem;">
+      ${powerPanel}
       <div class="noor-glass-card">
         <h3 style="font-size:1rem;font-weight:900;margin-bottom:0.9rem;display:flex;align-items:center;gap:0.45rem;">
           ${icon('compass',18)} Worldwide GPS Location • Offline Prayer Engine

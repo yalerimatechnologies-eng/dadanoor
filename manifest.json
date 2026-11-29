@@ -1,9 +1,16 @@
 {
+  "id": "./",
   "name": "DADA NOOR",
   "short_name": "DADA NOOR",
+  "description": "Real-time prayer times, Adhan and reminders. Works offline.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#080808",
   "theme_color": "#FF1744",
-  "icons": [{ "src": "public/dadanoor.png", "sizes": "512x512", "type": "image/png" }]
+  "icons": [
+    { "src": "public/dadanoor.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "public/dadanoor.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }
