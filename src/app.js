@@ -1,24 +1,25 @@
 import { computePrayers, formatHijri } from './prayerEngine.js';
 import {
   getStoredData, registerClientProfile, deleteProfileLocal,
-  saveSettings, syncProfileToSupabase, SUPER_ADMIN_EMAIL
+  saveSettings, SUPER_ADMIN_EMAIL
 } from './db.js';
 import { translations, icon } from './i18n.js';
-import { playAlarmSound, stopSoundPreview, evaluateAlarms, verifyWithAlAdhan } from './soundAndSync.js';
+import { playLoudRealAdhan, stopAdhanPlayback, evaluateAlarms, fetchLiveAlAdhanTimings, REAL_ADHAN_LIBRARY } from './soundAndSync.js';
 import { renderPrayersTab, renderWorshipTab, renderSoundTab, renderSettingsAndAdminTab } from './dashboardViews.js';
 
 let state = {
   profiles: [],
   settings: null,
-  portalMode: 'client', // 'client' | 'superadmin'
-  clientTab: 'login',   // 'login' | 'register'
-  dashTab: 'prayers',   // 'prayers' | 'worship' | 'sound' | 'settings'
+  portalMode: 'client',
+  clientTab: 'login',
+  dashTab: 'prayers',
   selectedPrayerForRem: 'fajr',
   isAuthenticated: false,
   activeUser: null,
   errorMsg: '',
-  aladhanStatus: '',
+  aladhanStatus: 'Syncing live timings...',
   activeAlertBanner: null,
+  liveAdhanPlaying: null,
   now: new Date()
 };
 
@@ -38,6 +39,14 @@ export async function initApp() {
   applyDocumentTheme();
   render();
 
+  // Automatic Background Live AlAdhan Sync
+  fetchLiveAlAdhanTimings(state.settings.lat, state.settings.lng).then(live => {
+    if (live?.timings) {
+      state.aladhanStatus = `Live Verified (Fajr ${live.timings.Fajr}, Maghrib ${live.timings.Maghrib})`;
+      render();
+    }
+  }).catch(() => {});
+
   setInterval(() => {
     state.now = new Date();
     if (!state.settings) return;
@@ -45,7 +54,11 @@ export async function initApp() {
 
     evaluateAlarms(schedule, state.settings, state.now, (alarmInfo) => {
       state.activeAlertBanner = alarmInfo;
-      playAlarmSound(alarmInfo.sound, state.settings.alarmVolume, state.settings.customAudioDataUrl);
+      state.liveAdhanPlaying = alarmInfo.sound;
+      playLoudRealAdhan(alarmInfo.sound, state.settings.alarmVolume || 1.6, null, () => {
+        state.liveAdhanPlaying = null;
+        render();
+      });
       render();
     });
 
@@ -170,7 +183,7 @@ function renderAuthPortal() {
 }
 
 function renderDashboardView() {
-  const { settings, activeUser, now, dashTab, activeAlertBanner } = state;
+  const { settings, activeUser, now, dashTab, activeAlertBanner, liveAdhanPlaying } = state;
   const isSuper = activeUser?.role === 'superadmin';
   const schedule = computePrayers(settings.lat, settings.lng, now, settings.method, settings.asrMethod, settings.adjustments);
   const hijriStr = formatHijri(now, settings.hijriOffset, settings.lang);
@@ -183,21 +196,24 @@ function renderDashboardView() {
   return `
     <div class="shell">
       ${activeAlertBanner ? `
-        <div class="admin-glass-card" style="margin-bottom:1rem;border-color:var(--red);display:flex;justify-content:space-between;align-items:center;">
+        <div class="hero-glass-banner" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;">
           <div>
-            <div style="font-size:0.95rem;font-weight:900;color:var(--red);">${activeAlertBanner.title}</div>
-            <div style="font-size:0.78rem;color:#fff;">${activeAlertBanner.label}</div>
+            <div style="font-size:1.1rem;font-weight:900;color:var(--red);display:flex;align-items:center;gap:0.5rem;">
+              <span>${activeAlertBanner.title}</span>
+              ${liveAdhanPlaying ? `<div class="equalizer-wave"><span></span><span></span><span></span><span></span></div>` : ''}
+            </div>
+            <div style="font-size:0.82rem;color:#fff;margin-top:0.25rem;">${activeAlertBanner.label} (High Loudness Boost Active)</div>
           </div>
-          <button id="dismiss-alert-btn" class="btn-electric" style="width:auto;padding:0.5rem 1rem;">Dismiss & Stop Sound</button>
+          <button id="dismiss-alert-btn" class="btn-electric" style="width:auto;padding:0.6rem 1.2rem;">Stop Adhan Calling</button>
         </div>
       ` : ''}
 
-      <header class="${isSuper ? 'admin-glass-card' : 'noor-glass-card'}" style="padding:1rem 1.25rem;margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;">
-        <div style="display:flex;align-items:center;gap:0.75rem;">
-          <img src="./public/dadanoor.png" style="width:46px;height:46px;border-radius:0.9rem;object-fit:contain;border:1.5px solid ${isSuper?'var(--gold-bright)':'var(--silver)'};" onerror="this.style.display='none'" />
+      <header class="${isSuper ? 'admin-glass-card' : 'noor-glass-card'}" style="padding:1rem 1.3rem;margin-bottom:1.1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.8rem;">
+        <div style="display:flex;align-items:center;gap:0.8rem;">
+          <img src="./public/dadanoor.png" style="width:48px;height:48px;border-radius:1rem;object-fit:contain;border:1.5px solid ${isSuper?'var(--gold-bright)':'var(--silver)'};" onerror="this.style.display='none'" />
           <div>
             <div style="display:flex;align-items:center;gap:0.45rem;">
-              <h2 style="font-size:1.1rem;font-weight:900;">${t('brand')}</h2>
+              <h2 style="font-size:1.15rem;font-weight:900;">${t('brand')}</h2>
               <span class="badge" style="background:${isSuper?'rgba(212,175,55,0.25)':'rgba(255,23,68,0.22)'};border:1px solid ${isSuper?'var(--gold-bright)':'var(--red)'};color:#fff;">
                 ${isSuper ? 'SUPER ADMIN' : 'CLIENT'}
               </span>
@@ -206,12 +222,12 @@ function renderDashboardView() {
           </div>
         </div>
 
-        <div style="display:flex;align-items:center;gap:0.8rem;">
+        <div style="display:flex;align-items:center;gap:0.9rem;">
           <div style="text-align:right;">
-            <div id="live-clock" style="font-size:1.35rem;font-weight:900;font-family:monospace;">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
-            <div style="font-size:0.7rem;color:var(--silver);">${t('nextPrayer')}: <strong style="color:var(--red);">${t(schedule.nextPrayer)}</strong> (<span id="live-countdown">-${hrs}:${mins}:${secs}</span>)</div>
+            <div id="live-clock" style="font-size:1.4rem;font-weight:900;font-family:monospace;">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+            <div style="font-size:0.72rem;color:var(--silver);">${t('nextPrayer')}: <strong style="color:var(--red);">${t(schedule.nextPrayer)}</strong> (<span id="live-countdown">-${hrs}:${mins}:${secs}</span>)</div>
           </div>
-          <button id="logout-btn" style="padding:0.55rem 0.85rem;border-radius:0.85rem;background:rgba(255,23,68,0.2);border:1px solid var(--red);color:#fff;font-size:0.74rem;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:0.35rem;">
+          <button id="logout-btn" style="padding:0.55rem 0.9rem;border-radius:0.85rem;background:rgba(255,23,68,0.2);border:1px solid var(--red);color:#fff;font-size:0.74rem;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:0.35rem;">
             ${icon('lock',14)} ${t('lock')}
           </button>
         </div>
@@ -220,7 +236,7 @@ function renderDashboardView() {
       <nav class="nav-pills">
         <button class="nav-pill ${dashTab==='prayers'?'active':''}" data-tab="prayers">${icon('clock',17)} <span>${t('tabPrayers')}</span></button>
         <button class="nav-pill ${dashTab==='worship'?'active':''}" data-tab="worship">${icon('moon',17)} <span>${t('tabWorship')}</span></button>
-        <button class="nav-pill ${dashTab==='sound'?'active':''}" data-tab="sound">${icon('volume',17)} <span>${t('tabSound')}</span></button>
+        <button class="nav-pill ${dashTab==='sound'?'active':''}" data-tab="sound">${icon('volume',17)} <span>Live Adhan Studio</span></button>
         <button class="nav-pill ${dashTab==='settings'?'active':''}" data-tab="settings">${icon(isSuper?'crown':'settings',17)} <span>${isSuper?'Admin & DB':t('tabSettings')}</span></button>
       </nav>
 
@@ -294,7 +310,7 @@ function bindEvents() {
       const email = document.getElementById('reg-email').value.trim().toLowerCase();
       const pin = document.getElementById('reg-pin').value.trim();
       if (email === SUPER_ADMIN_EMAIL) {
-        state.errorMsg = 'This email is reserved for Super Administrator Portal.';
+        state.errorMsg = 'This email is reserved for Super Administrator.';
         render();
         return;
       }
@@ -313,10 +329,10 @@ function bindEvents() {
   }
 
   const logoutBtn = document.getElementById('logout-btn');
-  if (logoutBtn) logoutBtn.onclick = () => { stopSoundPreview(); state.isAuthenticated = false; state.activeUser = null; render(); };
+  if (logoutBtn) logoutBtn.onclick = () => { stopAdhanPlayback(); state.liveAdhanPlaying = null; state.isAuthenticated = false; state.activeUser = null; render(); };
 
   const dismissBtn = document.getElementById('dismiss-alert-btn');
-  if (dismissBtn) dismissBtn.onclick = () => { stopSoundPreview(); state.activeAlertBanner = null; render(); };
+  if (dismissBtn) dismissBtn.onclick = () => { stopAdhanPlayback(); state.liveAdhanPlaying = null; state.activeAlertBanner = null; render(); };
 
   document.querySelectorAll('.nav-pill').forEach(b => {
     b.onclick = () => { state.dashTab = b.dataset.tab; render(); };
@@ -340,11 +356,11 @@ function bindEvents() {
     addRemForm.onsubmit = async (e) => {
       e.preventDefault();
       const mins = parseInt(document.getElementById('rem-mins').value, 10) || 15;
-      const label = document.getElementById('rem-label').value.trim() || 'Advance Reminder';
+      const label = document.getElementById('rem-label').value.trim() || 'Advance Worship Reminder';
       const pKey = state.selectedPrayerForRem;
       if (!state.settings.advanceReminders[pKey]) state.settings.advanceReminders[pKey] = [];
       state.settings.advanceReminders[pKey].push({
-        id: 'rem-' + Date.now(), minutesBefore: mins, label, enabled: true, sound: state.settings.selectedSound || 'beep'
+        id: 'rem-' + Date.now(), minutesBefore: mins, label, enabled: true, sound: state.settings.selectedSound || 'makkah_ali_mulla'
       });
       await saveSettings(state.settings);
       render();
@@ -371,43 +387,38 @@ function bindEvents() {
   });
 
   document.querySelectorAll('.preview-sound-btn').forEach(b => {
-    b.onclick = () => playAlarmSound(b.dataset.id, state.settings.alarmVolume, state.settings.customAudioDataUrl);
+    b.onclick = () => {
+      const sid = b.dataset.id;
+      state.liveAdhanPlaying = sid;
+      playLoudRealAdhan(sid, state.settings.alarmVolume || 1.6, null, () => {
+        state.liveAdhanPlaying = null;
+        render();
+      });
+      render();
+    };
   });
+
   document.querySelectorAll('.select-sound-btn').forEach(b => {
     b.onclick = async () => {
       state.settings.selectedSound = b.dataset.id;
       await saveSettings(state.settings);
-      playAlarmSound(b.dataset.id, state.settings.alarmVolume, state.settings.customAudioDataUrl);
+      state.liveAdhanPlaying = b.dataset.id;
+      playLoudRealAdhan(b.dataset.id, state.settings.alarmVolume || 1.6, null, () => {
+        state.liveAdhanPlaying = null;
+        render();
+      });
       render();
     };
   });
 
   const stopBtn = document.getElementById('stop-sound-btn');
-  if (stopBtn) stopBtn.onclick = () => stopSoundPreview();
+  if (stopBtn) stopBtn.onclick = () => { stopAdhanPlayback(); state.liveAdhanPlaying = null; render(); };
 
   const volSlider = document.getElementById('vol-slider');
   if (volSlider) {
-    volSlider.onchange = async (e) => {
+    volSlider.oninput = async (e) => {
       state.settings.alarmVolume = parseFloat(e.target.value);
       await saveSettings(state.settings);
-      render();
-    };
-  }
-
-  const fileInput = document.getElementById('custom-audio-input');
-  if (fileInput) {
-    fileInput.onchange = (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        state.settings.customAudioDataUrl = reader.result;
-        state.settings.selectedSound = 'custom';
-        await saveSettings(state.settings);
-        playAlarmSound('custom', state.settings.alarmVolume, state.settings.customAudioDataUrl);
-        render();
-      };
-      reader.readAsDataURL(file);
     };
   }
 
@@ -419,33 +430,24 @@ function bindEvents() {
       state.settings.method = b.dataset.method;
       await saveSettings(state.settings);
       render();
+      fetchLiveAlAdhanTimings(state.settings.lat, state.settings.lng).then(live => {
+        if (live?.timings) {
+          state.aladhanStatus = `Live Verified for ${b.dataset.name}`;
+          render();
+        }
+      });
     };
   });
 
-  const verifyBtn = document.getElementById('verify-aladhan-btn');
-  if (verifyBtn) {
-    verifyBtn.onclick = async () => {
-      state.aladhanStatus = 'Checking AlAdhan API...';
+  const syncBtn = document.getElementById('sync-live-aladhan-btn');
+  if (syncBtn) {
+    syncBtn.onclick = async () => {
+      state.aladhanStatus = 'Syncing live timings with AlAdhan API...';
       render();
-      const res = await verifyWithAlAdhan(state.settings);
-      state.aladhanStatus = res.ok
-        ? `AlAdhan Verified: Fajr ${res.timings.Fajr}, Dhuhr ${res.timings.Dhuhr}, Maghrib ${res.timings.Maghrib}`
-        : res.error;
-      render();
-    };
-  }
-
-  const sbForm = document.getElementById('supabase-config-form');
-  if (sbForm) {
-    sbForm.onsubmit = async (e) => {
-      e.preventDefault();
-      state.settings.supabaseUrl = document.getElementById('sb-url').value.trim();
-      state.settings.supabaseKey = document.getElementById('sb-key').value.trim();
-      await saveSettings(state.settings);
-      for (const prof of state.profiles) {
-        await syncProfileToSupabase(prof, state.settings);
-      }
-      state.aladhanStatus = 'Supabase configuration saved & profiles synced!';
+      const live = await fetchLiveAlAdhanTimings(state.settings.lat, state.settings.lng);
+      state.aladhanStatus = live?.timings
+        ? `AlAdhan API Synchronized: Fajr ${live.timings.Fajr}, Dhuhr ${live.timings.Dhuhr}, Maghrib ${live.timings.Maghrib}`
+        : 'Offline mode active (Local Solar Engine)';
       render();
     };
   }

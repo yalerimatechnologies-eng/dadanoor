@@ -1,59 +1,118 @@
 let audioCtx = null;
-let activeOscillators = [];
-let customAudioElement = null;
+let boostGainNode = null;
+let activeAudioElement = null;
+let audioSourceNode = null;
 const firedAlarmIds = new Set();
 
-export const SOUND_LIBRARY = [
-  { id: 'mecca', name: 'Mecca Sanctuary Adhan (Maqam Hijaz)', category: 'Adhan', notes: [293.66, 311.13, 370.00, 392.00, 440.00, 392.00, 370.00, 293.66], tempo: 0.55 },
-  { id: 'medina', name: 'Medina Dawn Adhan (Maqam Bayati)', category: 'Adhan', notes: [261.63, 293.66, 329.63, 349.23, 392.00, 349.23, 329.63, 261.63], tempo: 0.60 },
-  { id: 'fajr_gentle', name: 'Gentle Fajr & Sahur Awakening', category: 'Gentle Islamic', notes: [349.23, 440.00, 523.25, 659.25, 523.25, 440.00], tempo: 0.45 },
-  { id: 'strong_wake', name: 'Strong Tahajjud & Fajr Wake-Up', category: 'Wake-Up Alarm', notes: [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50], tempo: 0.22 },
-  { id: 'beep', name: 'Classic Mosque Digital Reminder', category: 'Traditional', notes: [880, 0, 880, 0, 1046.5], tempo: 0.18 },
-  { id: 'custom', name: 'User Imported Offline Audio File', category: 'Custom Audio', notes: [440, 554.37, 659.25], tempo: 0.4 }
+export const REAL_ADHAN_LIBRARY = [
+  {
+    id: 'makkah_ali_mulla',
+    name: 'Mecca Grand Mosque (Sheikh Ali Ahmad Mulla)',
+    reciter: 'Sheikh Ali Mulla (Muazzin of Masjid al-Haram)',
+    url: 'https://cdn.aladhan.com/audio/adhans/makkah.mp3',
+    fallbackUrl: 'https://ia800204.us.archive.org/24/items/AdhanMakkah/Adhan_Makkah.mp3'
+  },
+  {
+    id: 'madinah_nabawi',
+    name: 'Medina Prophet Mosque (Masjid an-Nabawi)',
+    reciter: 'Sheikh Essam Bukhari',
+    url: 'https://cdn.aladhan.com/audio/adhans/madina.mp3',
+    fallbackUrl: 'https://ia800707.us.archive.org/16/items/Athan_201605/madina.mp3'
+  },
+  {
+    id: 'makkah_fajr',
+    name: 'Mecca Grand Mosque Dawn Adhan (As-Salatu Khayrun Mina-Nawm)',
+    reciter: 'Sheikh Ali Mulla (Fajr Special)',
+    url: 'https://cdn.aladhan.com/audio/adhans/fajr.mp3',
+    fallbackUrl: 'https://ia800204.us.archive.org/24/items/AdhanMakkah/Adhan_Makkah.mp3'
+  },
+  {
+    id: 'al_aqsa',
+    name: 'Al-Aqsa Mosque Jerusalem Adhan',
+    reciter: 'Sheikh Naji Qazzaz',
+    url: 'https://cdn.aladhan.com/audio/adhans/alaqsa.mp3',
+    fallbackUrl: 'https://cdn.aladhan.com/audio/adhans/makkah.mp3'
+  }
 ];
 
-export function stopSoundPreview() {
-  activeOscillators.forEach(osc => { try { osc.stop(); } catch {} });
-  activeOscillators = [];
-  if (customAudioElement) {
-    customAudioElement.pause();
-    customAudioElement.currentTime = 0;
+export function stopAdhanPlayback() {
+  if (activeAudioElement) {
+    try {
+      activeAudioElement.pause();
+      activeAudioElement.currentTime = 0;
+    } catch {}
+    activeAudioElement = null;
   }
 }
 
-export function playAlarmSound(soundId = 'mecca', volume = 0.85, customDataUrl = null) {
-  stopSoundPreview();
-  if (soundId === 'custom' && customDataUrl) {
-    customAudioElement = new Audio(customDataUrl);
-    customAudioElement.volume = Math.min(1, Math.max(0.05, volume));
-    customAudioElement.play().catch(() => {});
-    return;
+export function playLoudRealAdhan(soundId = 'makkah_ali_mulla', volumeMultiplier = 1.6, customUrl = null, onEnded = null) {
+  stopAdhanPlayback();
+
+  const selected = REAL_ADHAN_LIBRARY.find(s => s.id === soundId) || REAL_ADHAN_LIBRARY[0];
+  const src = customUrl || selected.url;
+
+  const audio = new Audio();
+  audio.crossOrigin = 'anonymous';
+  audio.src = src;
+  audio.preload = 'auto';
+  activeAudioElement = audio;
+
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) {
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    try {
+      if (!audioSourceNode || audioSourceNode.mediaElement !== audio) {
+        audioSourceNode = audioCtx.createMediaElementSource(audio);
+        const compressor = audioCtx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
+        compressor.knee.setValueAtTime(30, audioCtx.currentTime);
+        compressor.ratio.setValueAtTime(10, audioCtx.currentTime);
+        compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+        compressor.release.setValueAtTime(0.20, audioCtx.currentTime);
+
+        boostGainNode = audioCtx.createGain();
+        boostGainNode.gain.setValueAtTime(Math.min(2.5, Math.max(0.2, volumeMultiplier)), audioCtx.currentTime);
+
+        audioSourceNode.connect(compressor);
+        compressor.connect(boostGainNode);
+        boostGainNode.connect(audioCtx.destination);
+      } else if (boostGainNode) {
+        boostGainNode.gain.setValueAtTime(Math.min(2.5, Math.max(0.2, volumeMultiplier)), audioCtx.currentTime);
+      }
+    } catch {
+      audio.volume = Math.min(1.0, Math.max(0.1, volumeMultiplier));
+    }
   }
 
-  const preset = SOUND_LIBRARY.find(s => s.id === soundId) || SOUND_LIBRARY[0];
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!audioCtx) audioCtx = new Ctx();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-
-  let startTime = audioCtx.currentTime + 0.05;
-  preset.notes.forEach((freq) => {
-    if (freq > 0) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = preset.category === 'Adhan' ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(freq, startTime);
-      gain.gain.setValueAtTime(0.001, startTime);
-      gain.gain.exponentialRampToValueAtTime(Math.min(1, Math.max(0.05, volume)), startTime + 0.06);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + preset.tempo);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(startTime);
-      osc.stop(startTime + preset.tempo);
-      activeOscillators.push(osc);
+  audio.play().catch(() => {
+    if (selected.fallbackUrl && audio.src !== selected.fallbackUrl) {
+      audio.src = selected.fallbackUrl;
+      audio.play().catch(() => {});
     }
-    startTime += preset.tempo;
   });
+
+  if (onEnded) audio.onended = onEnded;
+  return audio;
+}
+
+export async function fetchLiveAlAdhanTimings(lat, lng, methodCode = 4) {
+  try {
+    const ts = Math.floor(Date.now() / 1000);
+    const url = `https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lng}&method=${methodCode}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (json?.code === 200 && json?.data?.timings) {
+      return {
+        timings: json.data.timings,
+        hijri: json.data.date?.hijri,
+        meta: json.data.meta
+      };
+    }
+  } catch {}
+  return null;
 }
 
 export function evaluateAlarms(schedule, settings, now, onTrigger) {
@@ -63,10 +122,16 @@ export function evaluateAlarms(schedule, settings, now, onTrigger) {
 
   schedule.list.forEach(({ key, time }) => {
     if (settings.alarms?.[key]) {
-      const mainId = `${dayKey}-${key}-main-${curH}:${curM}`;
-      if (time.getHours() === curH && time.getMinutes() === curM && now.getSeconds() < 10 && !firedAlarmIds.has(mainId)) {
+      const mainId = `${dayKey}-${key}-adhan-${curH}:${curM}`;
+      if (time.getHours() === curH && time.getMinutes() === curM && now.getSeconds() < 12 && !firedAlarmIds.has(mainId)) {
         firedAlarmIds.add(mainId);
-        onTrigger({ title: `${key.toUpperCase()} Prayer Time`, label: 'Main Prayer Adhan Alarm', sound: settings.selectedSound || 'mecca' });
+        const adhanTrack = key === 'fajr' ? 'makkah_fajr' : (settings.selectedSound || 'makkah_ali_mulla');
+        onTrigger({
+          title: `ALLAHU AKBAR — ${key.toUpperCase()} PRAYER TIME`,
+          label: `Live Mecca Adhan Calling for ${key.toUpperCase()}`,
+          sound: adhanTrack,
+          isAdhan: true
+        });
       }
     }
 
@@ -75,26 +140,15 @@ export function evaluateAlarms(schedule, settings, now, onTrigger) {
       if (!rem.enabled) return;
       const remTime = new Date(time.getTime() - rem.minutesBefore * 60000);
       const remId = `${dayKey}-${key}-${rem.id}-${curH}:${curM}`;
-      if (remTime.getHours() === curH && remTime.getMinutes() === curM && now.getSeconds() < 10 && !firedAlarmIds.has(remId)) {
+      if (remTime.getHours() === curH && remTime.getMinutes() === curM && now.getSeconds() < 12 && !firedAlarmIds.has(remId)) {
         firedAlarmIds.add(remId);
-        onTrigger({ title: `${rem.minutesBefore}m Before ${key.toUpperCase()}`, label: rem.label, sound: rem.sound || settings.selectedSound || 'beep' });
+        onTrigger({
+          title: `${rem.minutesBefore}m Warning: ${key.toUpperCase()} Prayer`,
+          label: rem.label || 'Advance Worship Preparation',
+          sound: rem.sound || settings.selectedSound || 'makkah_ali_mulla',
+          isAdhan: false
+        });
       }
     });
   });
-}
-
-export async function verifyWithAlAdhan(settings) {
-  if (!navigator.onLine) return { ok: false, error: 'Device is offline. Using 100% Local Solar Engine.' };
-  try {
-    const ts = Math.floor(Date.now() / 1000);
-    const url = `https://api.aladhan.com/v1/timings/${ts}?latitude=${settings.lat}&longitude=${settings.lng}&method=4`;
-    const res = await fetch(url);
-    const json = await res.json();
-    if (json?.code === 200 && json?.data?.timings) {
-      return { ok: true, timings: json.data.timings, hijri: json.data.date?.hijri?.date };
-    }
-    return { ok: false, error: 'Invalid response from AlAdhan API' };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
 }
