@@ -1,0 +1,17 @@
+{
+  "name": "DADA NOOR — Your Daily Light of Worship",
+  "short_name": "DADA NOOR",
+  "description": "Premium Islamic Prayer, Worship, Fasting & Intelligent Alarm Application",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080808",
+  "theme_color": "#FF1744",
+  "icons": [
+    {
+      "src": "./public/dadanoor.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
