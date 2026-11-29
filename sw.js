@@ -1,12 +1,12 @@
-const CACHE = 'dn-v8';
-const CORE = ['./','./index.html','./manifest.json','./src/app.js','./src/db.js','./src/i18n.js','./src/prayerEngine.js','./src/soundAndSync.js','./src/dashboardViews.js','./src/notify.js','./src/pages.js','./src/icons2.js','./src/cloud.js','./src/cloudUi.js','./src/icons.js','./src/install.js','./src/styles.css','./public/dadanoor.png','./public/audio/makkah.mp3','./public/audio/madina.mp3','./public/audio/fajr.mp3','./public/audio/alaqsa.mp3'];
+const CACHE = 'dn-v1795988847';
+const CORE = ["./", "./index.html", "./manifest.json", "./src/app.js", "./src/cloud.js", "./src/cloudUi.js", "./src/compass.js", "./src/dashboardViews.js", "./src/db.js", "./src/i18n.js", "./src/icons.js", "./src/icons2.js", "./src/install.js", "./src/notifCard.js", "./src/notify.js", "./src/pages.js", "./src/prayerEngine.js", "./src/quran2.js", "./src/report.js", "./src/soundAndSync.js", "./src/theme.js", "./src/ui.js", "./public/dadanoor.png", "./public/manifest.json", "./public/audio/alaqsa.mp3", "./public/audio/fajr.mp3", "./public/audio/madina.mp3", "./public/audio/makkah.mp3"];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE && x !== 'dn-flags').map(x => caches.delete(x)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE && !['dn-flags', 'dn-quran', 'dn-fonts'].includes(x)).map(x => caches.delete(x)))).then(() => self.clients.claim()));
 });
 
 async function audioFast(req) {
@@ -52,6 +52,10 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open('dn-fonts').then(c => c.match(req).then(h => h || fetch(req).then(r => { c.put(req, r.clone()); return r; }).catch(() => h))));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/public/audio/')) {
     e.respondWith(audioFast(req).catch(() => caches.match(req.url, { ignoreSearch: true })));
@@ -85,4 +89,8 @@ self.addEventListener('notificationclose', e => {
       tag: 'dn-status', silent: true, requireInteraction: true
     }) : null));
   }
+});
+
+self.addEventListener('message', e => {
+  if (e.data === 'refresh') e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))));
 });

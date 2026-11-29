@@ -7,6 +7,9 @@ export const NOTIF_DEFAULTS = {
   persistent: true,
   sticky: true,
   vibrate: true,
+  forceGate: true,
+  cardImage: true,
+  tone: 'chime',
   preMins: [10],
   perPrayer: { fajr: true, sunrise: true, dhuhr: true, asr: true, maghrib: true, isha: true },
   titleTpl: '{prayer} prayer time',
@@ -81,6 +84,12 @@ async function getReg() {
 async function show(title, opts) {
   try {
     if (notifState() !== 'granted') return false;
+    try {
+      if (CFG.cardImage !== false && window.__dnCard && !opts.image) {
+        const im = await window.__dnCard(title, opts.body || '', (opts.data && opts.data.type) || 'status');
+        if (im) opts = { ...opts, image: im };
+      }
+    } catch {}
     const reg = await getReg();
     if (reg) { await reg.showNotification(title, opts); return true; }
     const o = { ...opts }; delete o.actions;

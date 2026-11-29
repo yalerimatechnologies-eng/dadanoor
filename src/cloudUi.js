@@ -48,6 +48,8 @@ export function renderNotifPanel(state) {
       ${tg('persistent', 'Always-on status')}
       ${tg('sticky', 'Stay until dismissed')}
       ${tg('vibrate', 'Vibrate')}
+      ${tg('forceGate', 'Require notifications')}
+      ${tg('cardImage', 'Card picture')}
     </div>
 
     <div style="${H}">Reminders before prayer (minutes, comma separated)</div>

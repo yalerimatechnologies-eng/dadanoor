@@ -158,13 +158,13 @@ async function cj(url) {
 export function quranInit(rr) {
   if (Q.list || Q.loading || Q.err) return;
   Q.loading = true;
-  cj(QURL + 'surah').then(j => { Q.list = j.data; }).catch(() => { Q.err = 'Could not load the surah list. Connect to the internet once; after that the Quran you opened works offline.'; }).finally(() => { Q.loading = false; rr(); });
+  dnListData().then(j => { Q.list = j.data; }).catch(() => { Q.err = 'Could not load the surah list. Connect to the internet once; after that the Quran you opened works offline.'; }).finally(() => { Q.loading = false; rr(); });
 }
 let qa = null;
 function qMark() {
   document.querySelectorAll('[data-q-ayah]').forEach(el => {
     const on = Number(el.dataset.qAyah) === Q.playing;
-    el.style.borderColor = on ? '#FFD700' : 'rgba(192,192,192,0.2)';
+    const pv = el.classList.contains('dn-vs'); el.style.borderColor = on ? '#FFD700' : (pv ? 'transparent' : 'rgba(192,192,192,0.2)'); if (pv) el.style.background = on ? 'rgba(212,175,55,0.22)' : '';
     if (on) { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {} }
   });
 }
@@ -175,15 +175,17 @@ export function qPlay(idx) {
   if (qa) { try { qa.pause(); } catch {} }
   const a = Q.surah.ayahs[idx];
   Q.playing = idx;
-  qa = new Audio('https://cdn.islamic.network/quran/audio/128/ar.alafasy/' + a.g + '.mp3');
+  const rc = qPrefs().reciter || 'ar.alafasy', brs = ['128', '64', '192']; let bi = 0;
+  const mk = () => 'https://cdn.islamic.network/quran/audio/' + brs[bi] + '/' + rc + '/' + a.g + '.mp3';
+  qa = new Audio(mk());
   qa.onended = () => qPlay(idx + 1);
-  qa.onerror = () => { qStop(); const e = document.getElementById('q-status'); if (e) e.textContent = 'Recitation could not load. Check your internet connection.'; };
+  qa.onerror = () => { if (++bi < brs.length) { qa.src = mk(); qa.play().catch(() => {}); return; } qStop(); const e = document.getElementById('q-status'); if (e) e.textContent = 'Recitation could not load. Check your internet connection.'; };
   qa.play().catch(() => {});
   qMark();
 }
 export function quranOpen(n, rr) {
   qStop(); Q.open = n; Q.surah = null; Q.loadingS = true; Q.errS = ''; qSetPrefs({ last: n }); rr();
-  cj(QURL + 'surah/' + n + '/editions/quran-uthmani,en.sahih').then(j => {
+  dnSurahData(n).then(j => {
     const ar = j.data[0], en = j.data[1];
     Q.surah = { n, ar: ar.name, en: ar.englishName, tr: ar.englishNameTranslation, count: ar.numberOfAyahs, type: ar.revelationType,
       ayahs: ar.ayahs.map((a, i) => {
@@ -243,7 +245,7 @@ export function renderHome(c) {
   const now = state.now;
   const h = now.getHours();
   const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  const tiles = [['prayers', 'clock', 'Prayer Times'], ['quran', 'book', 'Holy Quran'], ['qibla', 'kaaba', 'Qibla'], ['reminders', 'bell', 'Reminders'], ['worship', 'moon', 'Worship'], ['tasbih', 'beads', 'Tasbih'], ['sound', 'volume', 'Adhan Studio'], ['profile', 'user', 'My Profile'], ['settings', isSuper ? 'crown' : 'gear', isSuper ? 'Admin Settings' : 'Settings']];
+  const tiles = [['prayers', 'clock', 'Prayer Times'], ['quran', 'book', 'Holy Quran'], ['qibla', 'kaaba', 'Qibla'], ['reminders', 'bell', 'Reminders'], ['worship', 'moon', 'Worship'], ['tasbih', 'beads', 'Tasbih'], ['sound', 'volume', 'Adhan Studio'], ['report', 'report', 'Worship Report'], ['theme', 'palette', 'Appearance'], ['offline', 'wifi', 'Offline Center'], ['profile', 'user', 'My Profile'], ['settings', isSuper ? 'crown' : 'gear', isSuper ? 'Admin Settings' : 'Settings']];
   const tileHtml = tiles.map(([k, i, l]) => '<button class="dn-go" data-tab="' + k + '" style="display:flex;flex-direction:column;align-items:center;gap:0.5rem;padding:0.9rem 0.4rem;border-radius:1.2rem;background:rgba(255,255,255,0.05);border:1px solid rgba(192,192,192,0.25);color:#fff;cursor:pointer;"><span style="width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,rgba(255,23,68,0.35),rgba(8,8,8,0.8));border:1px solid rgba(255,23,68,0.55);">' + (i === 'kaaba' ? kaaba(28) : ico(i, 22)) + '</span><span style="font-size:0.72rem;font-weight:800;">' + l + '</span></button>').join('');
   const nt = schedule.nextPrayerTime;
   const strip = schedule.list.map(p => '<div style="padding:0.6rem 0.4rem;border-radius:0.9rem;text-align:center;background:' + (schedule.nextPrayer === p.key ? 'rgba(255,23,68,0.28)' : 'rgba(255,255,255,0.05)') + ';border:1px solid ' + (schedule.nextPrayer === p.key ? 'var(--red)' : 'rgba(192,192,192,0.2)') + ';"><div style="font-size:0.68rem;color:var(--silver);">' + t(p.key) + '</div><div style="font-size:0.82rem;font-weight:900;">' + fmt(p.time) + '</div></div>').join('');
@@ -308,4 +310,28 @@ export function renderProfile(c) {
     '<div style="' + H + '">Location</div><div style="font-size:0.76rem;color:var(--silver);margin-bottom:0.5rem;">' + esc(state.settings.locationName) + '</div><button id="pf-locate" style="' + BTN + 'width:100%;">' + ico('pin', 15) + ' Detect my location</button></div>' +
     (isSuper ? '<div class="admin-glass-card">' + head(ico('crown', 18), 'Administrator', clients + ' client profile(s) registered') + '<button class="dn-go" data-tab="settings" style="' + BTNON + 'width:100%;">' + ico('users' in {} ? 'users' : 'gear', 15) + ' Manage clients and cloud</button></div>' : '') +
     renderSessionCard(c));
+}
+
+export function dnQState() { return Q; }
+let DN_FULL = null;
+async function dnFull() {
+  if (DN_FULL) return DN_FULL;
+  try { const r = await fetch('./public/quran/quran.json'); if (r.ok) { const j = await r.json(); if (j && j.s && j.s.length === 114) { DN_FULL = j; return j; } } } catch {}
+  return null;
+}
+async function dnListData() {
+  const f = await dnFull();
+  if (f) return { data: f.s.map(x => ({ number: x[0], name: x[1], englishName: x[2], englishNameTranslation: x[3], revelationType: x[4], numberOfAyahs: x[5].length })) };
+  return cj(QURL + 'surah');
+}
+async function dnSurahData(n) {
+  const f = await dnFull();
+  if (f) {
+    const x = f.s[n - 1]; let base = 0;
+    for (let i = 0; i < n - 1; i++) base += f.s[i][5].length;
+    const mk = (arr) => arr.map((tx, i) => ({ text: tx, number: base + i + 1, numberInSurah: i + 1 }));
+    const meta = { name: x[1], englishName: x[2], englishNameTranslation: x[3], numberOfAyahs: x[5].length, revelationType: x[4] };
+    return { data: [{ ...meta, ayahs: mk(x[5]) }, { ...meta, ayahs: mk(x[6]) }] };
+  }
+  return cj(QURL + 'surah/' + n + '/editions/quran-uthmani,en.sahih');
 }

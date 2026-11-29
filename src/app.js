@@ -1,3 +1,9 @@
+import * as UI from './ui.js';
+import * as TH from './theme.js';
+import * as CP from './compass.js';
+import * as RP from './report.js';
+import * as QP from './quran2.js';
+import './notifCard.js';
 import { ico, kaaba } from './icons2.js';
 import * as P from './pages.js';
 import { notifCfg, setNotifConfig, NOTIF_DEFAULTS, notifState, requestNotifPermission, clearStatusNotification, fillTpl, notifyStatusRich } from './notify.js';
@@ -868,17 +874,23 @@ function dnNav(tab, isSuper) {
 
 function dnPage(tab, schedule) {
   const ctx = { state, schedule, t, fmt, agenda: P.dnAgenda(state.settings, schedule, state.now, t) };
+  const qs = P.dnQState(), qpf = P.qPrefs();
+  ctx.quranLast = { n: qpf.last || 0, name: (qs.list && qpf.last) ? ((qs.list.find(x => x.number === qpf.last) || {}).englishName || '') : '' };
+  ctx.range = state.rpRange || '7';
   switch (tab) {
-    case 'home': return P.renderHome(ctx);
-    case 'quran': return P.renderQuran(ctx, render);
-    case 'qibla': return P.renderQibla(ctx);
-    case 'reminders': return P.renderReminders(ctx);
+    case 'home': { const h = P.renderHome(ctx), hero = TH.renderHero(ctx); const re = /<div class="noor-glass-card" style="text-align:center;">.*?--:--:--<\/div><\/div>/s; return re.test(h) ? h.replace(re, () => hero) : hero + h; }
+    case 'quran': return (qs.open && qs.surah && !qs.loadingS && qpf.paper !== false) ? QP.renderPaper(qs, qpf) : P.renderQuran(ctx, render);
+    case 'qibla': return CP.renderCompass(ctx);
+    case 'reminders': return P.renderReminders(ctx) + UI.renderTonePanel(notifCfg(state.settings));
     case 'profile': return P.renderProfile(ctx);
     case 'tasbih': return P.renderTasbih(ctx);
+    case 'report': return RP.renderReport(ctx);
+    case 'theme': return TH.renderThemePanel();
+    case 'offline': return TH.renderOfflinePanel();
     case 'prayers': return renderPrayersTab(state, schedule, t, fmt);
     case 'worship': return renderWorshipTab(state, schedule, fmt);
     case 'sound': return renderSoundTab(state);
-    case 'settings': return P.renderSessionCard(ctx) + renderSettingsAndAdminTab(state, state.activeUser);
+    case 'settings': return P.renderSessionCard(ctx) + TH.renderThemePanel() + renderSettingsAndAdminTab(state, state.activeUser);
     default: return P.renderHome(ctx);
   }
 }
@@ -931,6 +943,7 @@ function dnOverlay(info) {
   const clock = d.querySelector('#dn-ov-clock');
   let k = 0;
   const tick = () => {
+    try { if (info.kind !== 'prayer' && Math.floor(Date.now() / 1000) % 4 === 0) UI.playTone(cfg.tone); } catch {}
     clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
     if (cfg.vibrate !== false && window.__dnVibe !== false && navigator.vibrate && (k++ % 3 === 0)) { try { navigator.vibrate([500, 250, 500]); } catch {} }
   };
@@ -1196,4 +1209,113 @@ document.addEventListener('click', async (e) => {
     pfSt('PIN changed.'); return;
   }
   if (q('#pf-locate')) { await autoLocate(); render(); return; }
+});
+
+/* dn-pro-layer: themes, confirm cards, forced notifications, report, compass, offline */
+const _dnRender = render;
+render = function () { _dnRender(); try { dnAfterRender(); } catch {} };
+function dnAfterRender() {
+  if (state.isAuthenticated && state.dashTab === 'qibla') CP.mount(state.settings);
+  dnGateCheck();
+}
+
+let dnGateSkip = false;
+function dnGateCheck() {
+  const need = state.isAuthenticated && state.settings && ('Notification' in window) && Notification.permission !== 'granted' && notifCfg(state.settings).forceGate !== false && !dnGateSkip;
+  if (!need) { const el = document.getElementById('dn-gate'); if (el) el.remove(); return; }
+  UI.showGate({
+    perm: Notification.permission,
+    onAllow: async () => {
+      await setupDeviceAccess(); await requestNotifPermission(); dnGateCheck();
+      if (Notification.permission === 'granted') { pushStatus(); UI.toast('Notifications are on'); }
+    },
+    onSkip: () => { dnGateSkip = true; dnGateCheck(); }
+  });
+}
+setInterval(dnGateCheck, 1500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') dnGateCheck(); });
+
+setInterval(() => {
+  const el = document.getElementById('hero-clock');
+  if (el) el.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  const b = document.getElementById('hero-bar');
+  if (b) { const s0 = +b.dataset.s, e0 = +b.dataset.e; b.style.width = Math.max(0, Math.min(100, (Date.now() - s0) / (e0 - s0) * 100)) + '%'; }
+}, 1000);
+
+const DN_CONFIRM = [
+  ['#pf-save', 'Save profile changes?', 'Your name and email will be updated.'],
+  ['#pf-chpin, #dn-chpin-btn', 'Change your PIN?', 'You will use the new PIN the next time you log in.'],
+  ['.dn-reset-pin', 'Reset this client PIN?', 'The client must use the new PIN to log in.'],
+  ['.del-profile-btn', 'Delete this profile?', 'The account will be removed from this device. This cannot be undone.', true],
+  ['.del-rem-btn, [data-rm-del]', 'Delete this reminder?', 'It will stop ringing.', true],
+  ['[data-rm-toggle]', 'Turn this reminder on or off?', 'The change applies immediately.'],
+  ['#rm-add', 'Add this reminder?', 'It will ring at the time you chose.'],
+  ['[data-nc-toggle]', 'Change this notification setting?', 'The new setting applies immediately.'],
+  ['[data-nc-prayer]', 'Change prayer notifications?', 'This prayer will be switched on or off for notifications.'],
+  ['#dn-nc-save-mins', 'Save reminder times?', 'Reminders before every prayer will use these minutes.'],
+  ['#dn-nc-save-tpl', 'Save notification wording?', 'All notifications will use your new wording.'],
+  ['#dn-nc-reset-tpl', 'Reset the wording?', 'The original notification wording will be restored.'],
+  ['#dn-cl-save', 'Save the database connection?', 'The app will use these cloud details.'],
+  ['#dn-cl-auto', 'Switch cloud auto-sync?', 'Backups will start or stop automatically.'],
+  ['#logout-btn', 'Log out now?', 'You will return to the login screen.'],
+  ['.toggle-alarm-btn', 'Change this prayer alarm?', 'The Adhan for this prayer will be switched on or off.'],
+  ['.toggle-worship-btn', 'Change this worship reminder?', 'The reminder will be switched on or off.'],
+  ['#dn-vibe-toggle', 'Change vibration?', 'Vibration during the Adhan will be switched.'],
+  ['.city-preset-btn', 'Change your location?', 'Prayer times will be recalculated for this city.'],
+  ['#pf-locate', 'Detect your location?', 'The app will ask your device for GPS and update prayer times.'],
+  ['[data-theme-set]', 'Apply this appearance?', 'The look of the whole app will change.'],
+  ['.lang-btn', 'Change language?', 'The app language will change.']
+];
+document.addEventListener('click', (e) => {
+  if (window.__dnBypass || !state.isAuthenticated) return;
+  const tg = e.target.closest && e.target.closest('button');
+  if (!tg || tg.closest('#dn-confirm') || tg.closest('#dn-gate')) return;
+  for (const [sel, title, msg, danger] of DN_CONFIRM) {
+    if (tg.matches(sel)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      UI.confirmCard({ title, message: msg, danger, confirmText: danger ? 'Yes, delete' : 'Confirm' }).then(ok => {
+        if (ok && document.contains(tg)) { window.__dnBypass = true; try { tg.click(); } finally { window.__dnBypass = false; } }
+      });
+      return;
+    }
+  }
+}, true);
+
+document.addEventListener('change', async (e) => {
+  if (e.target && e.target.id === 'q-reciter') { P.qSetPrefs({ reciter: e.target.value }); UI.toast('Reciter changed'); }
+});
+
+document.addEventListener('click', async (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  if (!state.settings) return;
+  const ts = q('[data-theme-set]');
+  if (ts) { const [k, v] = ts.dataset.themeSet.split(':'); TH.setTheme({ [k]: k === 'scale' ? parseFloat(v) : v }); render(); UI.toast('Appearance updated'); return; }
+  if (q('[data-theme-cycle]')) {
+    const order = ['classic', 'light', 'dim', 'dark', 'auto'], nx = order[(order.indexOf(TH.getTheme().mode) + 1) % order.length];
+    TH.setTheme({ mode: nx }); render(); UI.toast('Theme: ' + nx); return;
+  }
+  const qp = q('[data-q-paper]'); if (qp) { P.qSetPrefs({ paperTone: qp.dataset.qPaper }); render(); return; }
+  const qfn = q('[data-q-qfont]'); if (qfn) { P.qSetPrefs({ qfont: qfn.dataset.qQfont || qfn.dataset.qqfont }); render(); return; }
+  const qv = q('[data-q-view]'); if (qv) { P.qSetPrefs({ paper: qv.dataset.qView === 'paper' }); render(); return; }
+  if (q('#cp-locate')) { await autoLocate(); render(); return; }
+  const rr = q('[data-rp-range]'); if (rr) { state.rpRange = rr.dataset.rpRange; render(); return; }
+  const pm = q('[data-pray-mark]'); if (pm) { RP.togglePrayed(pm.dataset.prayMark); render(); return; }
+  if (q('#rp-print')) { window.print(); return; }
+  if (q('#rp-share')) {
+    const txt = RP.textSummary({ state, range: state.rpRange || '7' });
+    try { if (navigator.share) await navigator.share({ title: 'DADA NOOR report', text: txt }); else { await navigator.clipboard.writeText(txt); UI.toast('Summary copied'); } } catch {}
+    return;
+  }
+  const tp = q('[data-tone-play]'); if (tp) { UI.playTone(tp.dataset.tonePlay); return; }
+  const tk = q('[data-tone-pick]'); if (tk) { await dnSaveNotif({ tone: tk.dataset.tonePick }); UI.playTone(tk.dataset.tonePick); render(); UI.toast('Reminder sound saved'); return; }
+  if (q('#off-check')) {
+    const box = document.getElementById('off-res'); if (box) box.textContent = 'Checking...';
+    const rows = await TH.offlineCheck();
+    if (box) box.innerHTML = rows.map(([l, ok, d]) => '<div style="display:flex;align-items:center;gap:.5rem;">' + ico(ok ? 'check' : 'x' in {} ? 'minus' : 'minus', 15) + '<span style="color:' + (ok ? '#1fb868' : '#FF1744') + ';font-weight:800;">' + (ok ? 'Ready' : 'Not yet') + '</span><span>' + l + (d ? ' (' + d + ')' : '') + '</span></div>').join('');
+    return;
+  }
+  if (q('#off-refresh')) {
+    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) { await reg.update(); (reg.active || navigator.serviceWorker.controller) && (reg.active || navigator.serviceWorker.controller).postMessage('refresh'); } } catch {}
+    UI.toast('Refreshing offline files'); return;
+  }
 });
