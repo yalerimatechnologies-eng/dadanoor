@@ -1,5 +1,5 @@
-const CACHE = 'dn-v7';
-const CORE = ['./','./index.html','./manifest.json','./src/app.js','./src/db.js','./src/i18n.js','./src/prayerEngine.js','./src/soundAndSync.js','./src/dashboardViews.js','./src/notify.js','./src/cloud.js','./src/cloudUi.js','./src/icons.js','./src/install.js','./src/styles.css','./public/dadanoor.png','./public/audio/makkah.mp3','./public/audio/madina.mp3','./public/audio/fajr.mp3','./public/audio/alaqsa.mp3'];
+const CACHE = 'dn-v8';
+const CORE = ['./','./index.html','./manifest.json','./src/app.js','./src/db.js','./src/i18n.js','./src/prayerEngine.js','./src/soundAndSync.js','./src/dashboardViews.js','./src/notify.js','./src/pages.js','./src/icons2.js','./src/cloud.js','./src/cloudUi.js','./src/icons.js','./src/install.js','./src/styles.css','./public/dadanoor.png','./public/audio/makkah.mp3','./public/audio/madina.mp3','./public/audio/fajr.mp3','./public/audio/alaqsa.mp3'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

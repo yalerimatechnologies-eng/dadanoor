@@ -1,5 +1,7 @@
-import { notifCfg, setNotifConfig, NOTIF_DEFAULTS, notifState, requestNotifPermission, clearStatusNotification, fillTpl } from './notify.js';
-import { cloudCfg, saveCloudCfg, cloudCheck, cloudGetSettings, cloudPutSettings, cloudPutProfiles, cloudCountProfiles } from './cloud.js';
+import { ico, kaaba } from './icons2.js';
+import * as P from './pages.js';
+import { notifCfg, setNotifConfig, NOTIF_DEFAULTS, notifState, requestNotifPermission, clearStatusNotification, fillTpl, notifyStatusRich } from './notify.js';
+import { cloudCfg, saveCloudCfg, cloudCheck, cloudGetSettings, cloudPutSettings, cloudPutProfiles, cloudCountProfiles, cloudProfileExists } from './cloud.js';
 import { dnIcon } from './icons.js';
 import './install.js';
 import { setupDeviceAccess, notifyPrayer, notifyStatus, notifyReminder } from './notify.js';
@@ -17,7 +19,7 @@ let state = {
   settings: null,
   portalMode: 'client',
   clientTab: 'login',
-  dashTab: 'prayers',
+  dashTab: 'home',
   selectedPrayerForRem: 'fajr',
   isAuthenticated: false,
   activeUser: null,
@@ -59,7 +61,7 @@ export async function initApp() {
 
     evaluateAlarms(schedule, state.settings, state.now, (alarmInfo) => {
       state.activeAlertBanner = alarmInfo;
-      dnPrayerNotify(alarmInfo);
+      dnPrayerNotify(alarmInfo); dnAlarmOverlay(alarmInfo);
       state.liveAdhanPlaying = alarmInfo.sound;
       playLoudRealAdhan(alarmInfo.sound, state.settings.alarmVolume || 1.6, null, () => {
         state.liveAdhanPlaying = null;
@@ -224,7 +226,7 @@ function renderDashboardView() {
                 ${isSuper ? 'SUPER ADMIN' : 'CLIENT'}
               </span>
             </div>
-            <div style="font-size:0.72rem;color:var(--silver);">${activeUser?.name} • ${hijriStr}</div>
+            <div style="font-size:0.72rem;color:var(--silver);">Assalamu Alaikum, <b style="color:#fff;">${activeUser?.name}</b> • ${hijriStr}</div>
           </div>
         </div>
 
@@ -233,25 +235,13 @@ function renderDashboardView() {
             <div id="live-clock" style="font-size:1.4rem;font-weight:900;font-family:monospace;">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true, second: '2-digit' })}</div>
             <div style="font-size:0.72rem;color:var(--silver);">${t('nextPrayer')}: <strong style="color:var(--red);">${t(schedule.nextPrayer)}</strong> (<span id="live-countdown">-${hrs}:${mins}:${secs}</span>)</div>
           </div>
-          <button id="logout-btn" style="padding:0.55rem 0.9rem;border-radius:0.85rem;background:rgba(255,23,68,0.2);border:1px solid var(--red);color:#fff;font-size:0.74rem;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:0.35rem;">
-            ${icon('lock',14)} ${t('lock')}
-          </button>
+          
         </div>
       </header>
 
-      <nav class="nav-pills">
-        <button class="nav-pill ${dashTab==='prayers'?'active':''}" data-tab="prayers">${icon('clock',17)} <span>${t('tabPrayers')}</span></button>
-        <button class="nav-pill ${dashTab==='worship'?'active':''}" data-tab="worship">${icon('moon',17)} <span>${t('tabWorship')}</span></button>
-        <button class="nav-pill ${dashTab==='sound'?'active':''}" data-tab="sound">${icon('volume',17)} <span>Live Adhan Studio</span></button>
-        <button class="nav-pill ${dashTab==='settings'?'active':''}" data-tab="settings">${icon(isSuper?'crown':'settings',17)} <span>${isSuper?'Admin & DB':t('tabSettings')}</span></button>
-      </nav>
+      ${dnNav(dashTab, isSuper)}
 
-      <main>
-        ${dashTab === 'prayers' ? renderPrayersTab(state, schedule, t, fmt) : ''}
-        ${dashTab === 'worship' ? renderWorshipTab(state, schedule, fmt) : ''}
-        ${dashTab === 'sound' ? renderSoundTab(state) : ''}
-        ${dashTab === 'settings' ? renderSettingsAndAdminTab(state, activeUser) : ''}
-      </main>
+      <main>${dnPage(dashTab, schedule)}</main>
 
       <footer class="yalerima-footer">
         <p>${t('poweredBy')} • <a href="https://www.yalerima.com.ng" target="_blank" rel="noopener noreferrer">${t('website')}</a></p>
@@ -497,14 +487,7 @@ function autoLocate() {
   });
 }
 
-function pushStatus() {
-  try {
-    if (!state.settings) return;
-    if (notifCfg(state.settings).persistent === false) return;
-    const s = computePrayers(state.settings.lat, state.settings.lng, new Date(), state.settings.method, state.settings.asrMethod, state.settings.adjustments);
-    notifyStatus('Next: ' + t(s.nextPrayer) + ' at ' + fmt(s.nextPrayerTime) + ' • ' + state.settings.locationName);
-  } catch {}
-}
+function pushStatus() { try { dnPushStatus(); } catch {} }
 
 document.addEventListener('click', async function once() {
   document.removeEventListener('click', once);
@@ -693,7 +676,7 @@ function dnPrayerNotify(info) {
 setInterval(() => {
   if (!state.settings) return;
   const cfg = setNotifConfig(state.settings);
-  if (!cfg.preMins.length) return;
+  return; /* replaced by dn-reminder-engine */
   const now = new Date();
   const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
   const day = now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate();
@@ -720,7 +703,7 @@ async function dnSaveNotif(patch) {
 }
 
 /* ---- cloud sync (settings + profile list; PINs are never uploaded) ---- */
-const DN_SYNC_KEYS = ['notif', 'alarms', 'advanceReminders', 'selectedSound', 'alarmVolume', 'vibrate', 'worshipState', 'lang', 'preReminderMin'];
+const DN_SYNC_KEYS = ['notif', 'alarms', 'advanceReminders', 'selectedSound', 'alarmVolume', 'vibrate', 'worshipState', 'lang', 'preReminderMin', 'customReminders'];
 let dnLastHash = '', dnLastProf = '', dnSyncedFor = null, dnBusy = false;
 
 function dnPick() {
@@ -871,4 +854,346 @@ document.addEventListener('click', async (e) => {
     else cl('Sync failed (status ' + (r.status || 'offline') + '). Use Test connection for details.');
     return;
   }
+});
+
+/* dn-home-pages: pages, reminders engine, overlay, verified registration, rich notification */
+const dnEsc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dnNorm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+function dnNav(tab, isSuper) {
+  const items = [['home', 'home', 'Home'], ['prayers', 'clock', 'Prayers'], ['quran', 'book', 'Quran'], ['qibla', 'kaaba', 'Qibla'], ['settings', isSuper ? 'crown' : 'gear', 'Settings']];
+  return '<nav class="nav-pills" style="grid-template-columns:repeat(5,1fr);">' + items.map(([k, i, l]) =>
+    '<button class="nav-pill ' + (tab === k ? 'active' : '') + '" data-tab="' + k + '">' + (i === 'kaaba' ? kaaba(18) : ico(i, 18)) + '<span>' + l + '</span></button>').join('') + '</nav>';
+}
+
+function dnPage(tab, schedule) {
+  const ctx = { state, schedule, t, fmt, agenda: P.dnAgenda(state.settings, schedule, state.now, t) };
+  switch (tab) {
+    case 'home': return P.renderHome(ctx);
+    case 'quran': return P.renderQuran(ctx, render);
+    case 'qibla': return P.renderQibla(ctx);
+    case 'reminders': return P.renderReminders(ctx);
+    case 'profile': return P.renderProfile(ctx);
+    case 'tasbih': return P.renderTasbih(ctx);
+    case 'prayers': return renderPrayersTab(state, schedule, t, fmt);
+    case 'worship': return renderWorshipTab(state, schedule, fmt);
+    case 'sound': return renderSoundTab(state);
+    case 'settings': return P.renderSessionCard(ctx) + renderSettingsAndAdminTab(state, state.activeUser);
+    default: return P.renderHome(ctx);
+  }
+}
+
+/* ---- rich always-on notification ---- */
+function dnPushStatus() {
+  if (!state.settings) return;
+  const cfg = notifCfg(state.settings);
+  if (cfg.persistent === false) return;
+  const now = new Date();
+  const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+  const ag = P.dnAgenda(state.settings, sch, now, t);
+  const nt = sch.nextPrayerTime;
+  const title = 'DADA NOOR  |  ' + t(sch.nextPrayer) + ' ' + fmt(nt) + '  (in ' + P.rel(nt - now) + ')';
+  const row = sch.list.filter(p => p.key !== 'sunrise').map(p => t(p.key) + ' ' + fmt(p.time)).join('  |  ');
+  const up = ag.slice(0, 5).map(i => '- ' + i.label + '  ' + fmt(i.time) + '  (in ' + P.rel(i.time - now) + ')');
+  const body = ['Today: ' + row, up.length ? 'Upcoming:' : 'No more tasks today.'].concat(up, [state.settings.locationName]).join('\n');
+  notifyStatusRich(title, body);
+}
+window.addEventListener('load', () => setTimeout(() => { try { dnPushStatus(); } catch {} }, 3500));
+
+/* ---- full-screen reminder card ---- */
+let dnOv = null, dnOvQ = [], dnOvTimer = null;
+const dnStopped = new Set();
+
+function dnOverlay(info) {
+  if (dnOv) { dnOvQ.push(info); return; }
+  const cfg = setNotifConfig(state.settings);
+  const sn = cfg.snoozeMin ?? 10;
+  const d = document.createElement('div');
+  d.id = 'dn-overlay';
+  d.setAttribute('role', 'alertdialog');
+  d.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 15%,rgba(255,23,68,.35),rgba(4,4,4,.97) 62%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);';
+  const label = info.kind === 'prayer' ? 'Prayer time' : info.kind === 'task' ? 'Worship task' : 'Reminder';
+  const opts = [5, 10, 15, 20, 30];
+  if (!opts.includes(sn)) opts.push(sn);
+  d.innerHTML = '<div style="width:100%;max-width:440px;text-align:center;padding:28px 22px;border-radius:28px;background:linear-gradient(145deg,rgba(14,14,14,.96),rgba(36,10,18,.96));border:1.5px solid #FF1744;box-shadow:0 30px 80px rgba(255,23,68,.45);color:#fff;font-family:system-ui,sans-serif;">' +
+    '<img src="./public/dadanoor.png" alt="" style="width:72px;height:72px;object-fit:contain;border-radius:18px;border:1.5px solid #C0C0C0;margin-bottom:12px" onerror="this.style.display=\'none\'">' +
+    '<div style="font-size:12px;letter-spacing:2px;color:#D4AF37;font-weight:800;text-transform:uppercase;">' + label + '</div>' +
+    '<div style="font-size:clamp(22px,6vw,30px);font-weight:900;margin:10px 0 8px;line-height:1.2;">' + dnEsc(info.title) + '</div>' +
+    '<div style="font-size:14px;color:#C0C0C0;line-height:1.55;white-space:pre-line;">' + dnEsc(info.body || '') + '</div>' +
+    '<div id="dn-ov-clock" style="font-size:30px;font-weight:900;font-family:monospace;margin:14px 0 18px;"></div>' +
+    '<button id="dn-ov-stop" style="width:100%;padding:15px;border:0;border-radius:16px;background:linear-gradient(135deg,#FF1744,#C4002B);color:#fff;font-size:16px;font-weight:900;cursor:pointer;">Stop</button>' +
+    '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px;"><button id="dn-ov-snz" style="padding:13px;border:1px solid rgba(192,192,192,.5);border-radius:14px;background:rgba(255,255,255,.08);color:#fff;font-size:14px;font-weight:800;cursor:pointer;">Remind me in ' + sn + ' min</button>' +
+    '<select id="dn-ov-sel" style="padding:0 10px;border-radius:14px;background:#111;color:#fff;border:1px solid rgba(192,192,192,.5);font-size:14px;">' + opts.sort((a, b) => a - b).map(m => '<option value="' + m + '"' + (m === sn ? ' selected' : '') + '>' + m + ' min</option>').join('') + '</select></div></div>';
+  document.body.appendChild(d);
+  dnOv = d;
+  const sel = d.querySelector('#dn-ov-sel'), snz = d.querySelector('#dn-ov-snz');
+  sel.onchange = () => { snz.textContent = 'Remind me in ' + sel.value + ' min'; dnSaveNotif({ snoozeMin: parseInt(sel.value, 10) }); };
+  const clock = d.querySelector('#dn-ov-clock');
+  let k = 0;
+  const tick = () => {
+    clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+    if (cfg.vibrate !== false && window.__dnVibe !== false && navigator.vibrate && (k++ % 3 === 0)) { try { navigator.vibrate([500, 250, 500]); } catch {} }
+  };
+  tick();
+  dnOvTimer = setInterval(tick, 1000);
+  const close = () => {
+    clearInterval(dnOvTimer);
+    try { navigator.vibrate && navigator.vibrate(0); } catch {}
+    d.remove(); dnOv = null;
+    const nx = dnOvQ.shift();
+    if (nx) setTimeout(() => dnOverlay(nx), 300);
+  };
+  d.querySelector('#dn-ov-stop').onclick = () => { if (info.series) dnStopped.add(info.series); try { info.onStop && info.onStop(); } catch {} close(); };
+  snz.onclick = () => {
+    const m = parseInt(sel.value, 10) || 10;
+    if (info.series) dnStopped.add(info.series);
+    try { info.onStop && info.onStop(); } catch {}
+    close();
+    setTimeout(() => { notifyReminder(info.title, info.body || 'Reminder'); dnOverlay({ ...info, series: null }); }, m * 60000);
+  };
+}
+
+function dnReminderShow(info) { notifyReminder(info.title, info.body || ''); dnOverlay(info); }
+
+function dnAlarmOverlay(info) {
+  const cfg = setNotifConfig(state.settings);
+  if (info.isAdhan && cfg.prayerAlert === false) return;
+  dnOverlay({
+    title: info.title, body: info.label, kind: info.isAdhan ? 'prayer' : 'reminder',
+    onStop: () => { if (info.isAdhan) { stopAdhanPlayback(); state.liveAdhanPlaying = null; state.activeAlertBanner = null; render(); } }
+  });
+}
+
+/* ---- dn-reminder-engine: repeats, custom reminders, worship tasks ---- */
+const dnFiredR = new Set();
+setInterval(() => {
+  if (!state.settings) return;
+  const now = new Date();
+  const cfg = setNotifConfig(state.settings);
+  const rc = Math.min(5, Math.max(1, cfg.repeatCount ?? 3)), ev = Math.max(1, cfg.repeatEvery ?? 5);
+  const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+  const day = now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate();
+  const fire = (series, i, at, mk) => {
+    if (dnStopped.has(series)) return;
+    const id = series + '#' + i, late = now.getTime() - at.getTime();
+    if (late >= 0 && late < 150000 && !dnFiredR.has(id)) { dnFiredR.add(id); mk(); }
+  };
+  if (cfg.preMins.length) {
+    sch.list.forEach(({ key, time }) => {
+      if (cfg.perPrayer[key] === false) return;
+      cfg.preMins.forEach(m => {
+        const series = day + '-' + key + '-pre' + m;
+        for (let i = 0; i < rc; i++) {
+          const at = new Date(time.getTime() - m * 60000 + i * ev * 60000);
+          if (at > time) break;
+          const left = Math.max(0, Math.round((time - at) / 60000));
+          const v = dnVars(key, time, left);
+          fire(series, i, at, () => dnReminderShow({ series, kind: 'reminder', title: fillTpl(cfg.preTitleTpl, v) + (rc > 1 ? '  (' + (i + 1) + '/' + rc + ')' : ''), body: fillTpl(cfg.preBodyTpl, v) }));
+        }
+      });
+    });
+  }
+  (state.settings.customReminders || []).forEach(r => {
+    if (!r.enabled) return;
+    const dow = now.getDay();
+    if (r.days === 'weekdays' && (dow === 0 || dow === 6)) return;
+    if (r.days === 'weekends' && dow !== 0 && dow !== 6) return;
+    const [hh, mm] = String(r.time || '').split(':').map(Number);
+    if (isNaN(hh) || isNaN(mm)) return;
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+    const series = day + '-' + r.id;
+    for (let i = 0; i < rc; i++) {
+      const at = new Date(base.getTime() + i * ev * 60000);
+      fire(series, i, at, () => dnReminderShow({ series, kind: 'reminder', title: r.title + (rc > 1 ? '  (' + (i + 1) + '/' + rc + ')' : ''), body: 'Your reminder for ' + fmt(base) }));
+    }
+  });
+  P.dnAgenda(state.settings, sch, new Date(now.getTime() - 200000), t).filter(x => x.kind === 'task').forEach(x => {
+    const series = day + '-task-' + x.label;
+    for (let i = 0; i < rc; i++) {
+      const at = new Date(x.time.getTime() + i * ev * 60000);
+      fire(series, i, at, () => dnReminderShow({ series, kind: 'task', title: x.label, body: 'It is time for ' + x.label + ' (' + fmt(x.time) + ').' }));
+    }
+  });
+}, 1000);
+
+setInterval(() => {
+  const el = document.getElementById('hm-count');
+  if (!el || !state.settings) return;
+  const now = new Date();
+  const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+  const s = Math.max(0, Math.floor((sch.nextPrayerTime - now) / 1000));
+  el.textContent = '-' + String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}, 1000);
+
+/* ---- verified registration: one-time code, one account per email and name ---- */
+function dnUsed() { try { const u = JSON.parse(localStorage.getItem('dn_used') || '{}'); return { e: u.e || [], n: u.n || [] }; } catch { return { e: [], n: [] }; } }
+function dnMarkUsed(email, name) {
+  const u = dnUsed(), e = email.toLowerCase(), n = dnNorm(name);
+  if (!u.e.includes(e)) u.e.push(e);
+  if (!u.n.includes(n)) u.n.push(n);
+  try { localStorage.setItem('dn_used', JSON.stringify(u)); } catch {}
+}
+async function dnSha(s) {
+  try { if (crypto && crypto.subtle) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } } catch {}
+  return 'plain:' + s;
+}
+let dnPending = null;
+function dnRegErr(form, m) {
+  let b = document.getElementById('dn-reg-err');
+  if (!b) { b = document.createElement('div'); b.id = 'dn-reg-err'; b.style.cssText = 'color:var(--red);font-size:0.75rem;font-weight:700;text-align:center;'; form.insertBefore(b, form.lastElementChild); }
+  b.textContent = m;
+}
+function dnNameEmailTaken(name, email, selfId) {
+  const used = dnUsed();
+  const inList = (state.profiles || []).some(p => p.id !== selfId && (String(p.email).toLowerCase() === email || dnNorm(p.name) === dnNorm(name)));
+  return inList || (!selfId && (used.e.includes(email) || used.n.includes(dnNorm(name))));
+}
+
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  if (!form || form.id !== 'client-reg-form') return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const name = (document.getElementById('reg-name').value || '').trim().replace(/\s+/g, ' ');
+  const email = (document.getElementById('reg-email').value || '').trim().toLowerCase();
+  const pin = (document.getElementById('reg-pin').value || '').trim();
+  if (name.length < 3) return dnRegErr(form, 'Enter your full name (at least 3 letters).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return dnRegErr(form, 'Enter a valid email address.');
+  if (!/^\d{4}$/.test(pin)) return dnRegErr(form, 'PIN must be exactly 4 digits.');
+  if (email === String(SUPER_ADMIN_EMAIL).toLowerCase()) return dnRegErr(form, 'This email is reserved.');
+  if (dnNameEmailTaken(name, email, null)) return dnRegErr(form, 'This email or name is already registered. Each email and name can be used only once.');
+  dnRegErr(form, 'Checking...');
+  try { if (navigator.onLine && await cloudProfileExists(email, name)) return dnRegErr(form, 'This email or name is already registered. Each email and name can be used only once.'); } catch {}
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+  dnPending = { name, email, pin, hash: await dnSha(code + '|' + email), exp: Date.now() + 600000, tries: 0 };
+  dnRegErr(form, '');
+  dnShowVerify(code);
+}, true);
+
+function dnShowVerify(code) {
+  document.getElementById('dn-verify')?.remove();
+  const d = document.createElement('div');
+  d.id = 'dn-verify';
+  d.style.cssText = 'position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,4,4,.9);backdrop-filter:blur(12px);';
+  d.innerHTML = '<div style="width:100%;max-width:400px;text-align:center;padding:26px 22px;border-radius:26px;background:linear-gradient(145deg,rgba(14,14,14,.97),rgba(36,10,18,.97));border:1.5px solid #FF1744;color:#fff;font-family:system-ui,sans-serif;">' +
+    '<div style="font-size:12px;letter-spacing:2px;color:#D4AF37;font-weight:800;">ACCOUNT VERIFICATION</div>' +
+    '<div style="font-size:13px;color:#C0C0C0;margin:10px 0 4px;">One-time code for <b style="color:#fff">' + dnEsc(dnPending.email) + '</b></div>' +
+    '<div style="font-size:36px;font-weight:900;letter-spacing:8px;font-family:monospace;color:#FFD700;margin:8px 0;">' + code.slice(0, 3) + ' ' + code.slice(3) + '</div>' +
+    '<div style="font-size:11px;color:#C0C0C0;margin-bottom:12px;">Shown only once. Valid for 10 minutes and works one time.</div>' +
+    '<input id="vf-code" inputmode="numeric" maxlength="6" placeholder="Enter the code" style="width:100%;padding:13px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(192,192,192,.4);color:#fff;font-size:18px;text-align:center;letter-spacing:6px;outline:none;">' +
+    '<div id="vf-err" style="color:#FF1744;font-size:12px;font-weight:700;min-height:18px;margin:8px 0;"></div>' +
+    '<button id="vf-ok" style="width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#FF1744,#C4002B);color:#fff;font-weight:900;font-size:15px;cursor:pointer;">Verify and create account</button>' +
+    '<button id="vf-cancel" style="width:100%;padding:12px;margin-top:8px;border:1px solid rgba(192,192,192,.4);border-radius:14px;background:transparent;color:#C0C0C0;font-weight:800;font-size:13px;cursor:pointer;">Cancel</button></div>';
+  document.body.appendChild(d);
+  const err = (m) => { d.querySelector('#vf-err').textContent = m; };
+  d.querySelector('#vf-cancel').onclick = () => { dnPending = null; d.remove(); };
+  d.querySelector('#vf-ok').onclick = async () => {
+    if (!dnPending) { d.remove(); return; }
+    if (Date.now() > dnPending.exp) { dnPending = null; err('Code expired. Cancel and register again.'); return; }
+    const entered = (d.querySelector('#vf-code').value || '').trim();
+    dnPending.tries++;
+    if (dnPending.tries > 5) { dnPending = null; d.remove(); return; }
+    if ((await dnSha(entered + '|' + dnPending.email)) !== dnPending.hash) { err('Wrong code. Attempts left: ' + (5 - dnPending.tries)); return; }
+    const p = dnPending; dnPending = null;
+    if (dnNameEmailTaken(p.name, p.email, null)) { d.remove(); return; }
+    const np = await registerClientProfile({ name: p.name, email: p.email, pin: p.pin }, state.settings);
+    state.profiles.push(np);
+    dnMarkUsed(p.email, p.name);
+    state.activeUser = np; state.isAuthenticated = true; state.dashTab = 'home'; state.errorMsg = '';
+    d.remove();
+    render();
+  };
+}
+
+/* ---- page controls ---- */
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'q-search') {
+    const v = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('[data-q-item]').forEach(el => { el.style.display = !v || el.dataset.q.includes(v) ? '' : 'none'; });
+  }
+});
+
+document.addEventListener('change', async (e) => {
+  const id = e.target && e.target.id;
+  if (!state.settings) return;
+  const m = (txt) => { const el = document.getElementById('rm-status'); if (el) el.textContent = txt; };
+  if (id === 'rm-repeat') { await dnSaveNotif({ repeatCount: parseInt(e.target.value, 10) }); m('Saved: each reminder repeats ' + e.target.value + ' time(s).'); }
+  if (id === 'rm-every') { await dnSaveNotif({ repeatEvery: parseInt(e.target.value, 10) }); m('Saved: repeat every ' + e.target.value + ' minutes.'); }
+  if (id === 'rm-snooze') { await dnSaveNotif({ snoozeMin: parseInt(e.target.value, 10) }); m('Saved: default snooze ' + e.target.value + ' minutes.'); }
+});
+
+document.addEventListener('click', async (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  if (!state.settings) return;
+  const go = q('.dn-go');
+  if (go) { state.dashTab = go.dataset.tab; render(); window.scrollTo(0, 0); return; }
+
+  const qo = q('[data-q-open]');
+  if (qo) { P.quranOpen(parseInt(qo.dataset.qOpen, 10), render); window.scrollTo(0, 0); return; }
+  if (q('[data-q-back]')) { P.quranClose(render); return; }
+  const qs = q('[data-q-step]');
+  if (qs) { P.quranStep(parseInt(qs.dataset.qStep, 10), render); window.scrollTo(0, 0); return; }
+  const qf = q('[data-q-font]');
+  if (qf) { const p = P.qPrefs(); const n = Math.min(56, Math.max(20, p.fontSize + parseInt(qf.dataset.qFont, 10))); P.qSetPrefs({ fontSize: n }); document.querySelectorAll('.q-ar').forEach(el => { el.style.fontSize = n + 'px'; }); return; }
+  const qt = q('[data-q-tr]');
+  if (qt) { const on = !P.qPrefs().tr; P.qSetPrefs({ tr: on }); document.querySelectorAll('.q-tr').forEach(el => { el.style.display = on ? '' : 'none'; }); qt.style.background = on ? 'var(--red)' : 'rgba(255,255,255,0.08)'; return; }
+  const qp = q('[data-q-play]');
+  if (qp) { P.qPlay(parseInt(qp.dataset.qPlay, 10)); return; }
+  if (q('#q-listen')) { P.qPlay(0); return; }
+  if (q('#q-stop')) { P.qStop(); return; }
+  if (q('#q-retry')) { P.quranRetry(render); return; }
+
+  if (q('#qb-start')) { P.qiblaStart(P.qiblaBearing(state.settings.lat, state.settings.lng)); return; }
+
+  const tb = q('[data-tb]');
+  if (tb) {
+    const a = tb.dataset.tb;
+    if (a === 'tap') P.tasbihTap();
+    else { if (a === 'reset') P.tasbihReset(); else P.tasbihTarget(parseInt(a, 10)); render(); }
+    return;
+  }
+  const ck = q('[data-dn-check]');
+  if (ck) { P.toggleCheck(ck.dataset.dnCheck); render(); return; }
+
+  const rmSt = (m) => { const el = document.getElementById('rm-status'); if (el) el.textContent = m; };
+  if (q('#rm-test-overlay')) { dnReminderShow({ kind: 'reminder', title: 'Test reminder', body: 'This is how your reminders will appear on every device.' }); return; }
+  if (q('#rm-add')) {
+    const title = (document.getElementById('rm-title').value || '').trim();
+    const time = document.getElementById('rm-time').value;
+    const days = document.getElementById('rm-days').value;
+    if (!title || !time) { rmSt('Enter a name and a time.'); return; }
+    state.settings.customReminders = (state.settings.customReminders || []).concat([{ id: 'cr-' + Date.now(), title, time, days, enabled: true }]);
+    await saveSettings(state.settings); render(); return;
+  }
+  const rd = q('[data-rm-del]');
+  if (rd) { state.settings.customReminders = (state.settings.customReminders || []).filter(r => r.id !== rd.dataset.rmDel); await saveSettings(state.settings); render(); return; }
+  const rt = q('[data-rm-toggle]');
+  if (rt) { const r = (state.settings.customReminders || []).find(x => x.id === rt.dataset.rmToggle); if (r) { r.enabled = !r.enabled; await saveSettings(state.settings); render(); } return; }
+  const rx = q('[data-rm-test]');
+  if (rx) { const r = (state.settings.customReminders || []).find(x => x.id === rx.dataset.rmTest); if (r) dnReminderShow({ kind: 'reminder', title: r.title, body: 'Test of your reminder.' }); return; }
+
+  const pfSt = (m) => { const el = document.getElementById('pf-status'); if (el) el.textContent = m; };
+  if (q('#pf-save')) {
+    const u = state.activeUser; if (!u) return;
+    const name = (document.getElementById('pf-name').value || '').trim().replace(/\s+/g, ' ');
+    const email = u.role === 'superadmin' ? u.email : (document.getElementById('pf-email').value || '').trim().toLowerCase();
+    if (name.length < 3) { pfSt('Enter your full name.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { pfSt('Enter a valid email.'); return; }
+    if (dnNameEmailTaken(name, email, u.id)) { pfSt('Another profile already uses that name or email.'); return; }
+    u.name = name; u.email = email;
+    const me = state.profiles.find(p => p.id === u.id); if (me) { me.name = name; me.email = email; }
+    dnSetOverride(u.id, { name, email });
+    dnMarkUsed(email, name);
+    render(); pfSt('Profile saved.'); return;
+  }
+  if (q('#pf-chpin')) {
+    const u = state.activeUser; if (!u) return;
+    const o = (document.getElementById('pf-old').value || '').trim(), n = (document.getElementById('pf-new').value || '').trim();
+    if (o !== u.pin) { pfSt('Current PIN is wrong.'); return; }
+    if (!/^\d{4}$/.test(n)) { pfSt('New PIN must be exactly 4 digits.'); return; }
+    u.pin = n; const me = state.profiles.find(p => p.id === u.id); if (me) me.pin = n;
+    dnSetOverride(u.id, { pin: n });
+    document.getElementById('pf-old').value = ''; document.getElementById('pf-new').value = '';
+    pfSt('PIN changed.'); return;
+  }
+  if (q('#pf-locate')) { await autoLocate(); render(); return; }
 });

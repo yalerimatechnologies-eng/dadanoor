@@ -132,3 +132,12 @@ export async function clearStatusNotification() {
     list.forEach(n => n.close());
   } catch {}
 }
+
+export function notifyStatusRich(title, body) {
+  if (CFG.persistent === false) return Promise.resolve(false);
+  return show(title, {
+    body, icon: ICON, badge: ICON,
+    tag: 'dn-status', silent: true, requireInteraction: true,
+    data: { type: 'status' }
+  });
+}

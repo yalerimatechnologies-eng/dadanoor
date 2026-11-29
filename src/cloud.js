@@ -71,3 +71,11 @@ export async function cloudPutProfiles(list) {
   });
   return { ok: r.ok, status: r.status };
 }
+
+export async function cloudProfileExists(email, name) {
+  const e = encodeURIComponent('"' + String(email).replace(/"/g, '') + '"');
+  const n = encodeURIComponent('"' + String(name).replace(/["%_*,()]/g, '') + '"');
+  const r = await rest('dn_profiles?select=id&or=(email.eq.' + e + ',name.ilike.' + n + ')&limit=1');
+  if (!r.ok) return false;
+  return Array.isArray(r.body) && r.body.length > 0;
+}
