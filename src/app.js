@@ -508,3 +508,37 @@ document.addEventListener('click', async function once() {
   pushStatus();
 });
 setInterval(pushStatus, 60000);
+
+document.addEventListener('click', async (e) => {
+  const q = (sel) => e.target.closest && e.target.closest(sel);
+  const status = (m) => { const el = document.getElementById('test-status'); if (el) el.textContent = m; };
+
+  if (q('#test-start-btn')) {
+    const sel = document.getElementById('test-tone');
+    const id = sel ? sel.value : 'makkah_ali_mulla';
+    status('Loading tone...');
+    const a = playLoudRealAdhan(id, state.settings?.alarmVolume || 1.6, null, () => status('Finished playing.'));
+    a.addEventListener('playing', () => status('▶ Playing now. Tap Stop Tone to end.'));
+    a.addEventListener('error', () => status('❌ Audio file missing or blocked. Check public/audio.'));
+    return;
+  }
+  if (q('#test-stop-btn')) {
+    stopAdhanPlayback();
+    status('■ Stopped.');
+    return;
+  }
+  if (q('#test-notify-btn')) {
+    if (!('Notification' in window)) { status('❌ Notifications not supported in this browser.'); return; }
+    try { if (Notification.permission === 'default') await Notification.requestPermission(); } catch {}
+    if (Notification.permission !== 'granted') { status('❌ Notification permission: ' + Notification.permission + '. Allow it in site settings.'); return; }
+    await notifyPrayer('DADA NOOR Test', 'Notifications are working.');
+    status('✅ Test notification sent. Check your notification bar.');
+    return;
+  }
+  if (q('#test-loc-btn')) {
+    status('Detecting location...');
+    await autoLocate();
+    status('📍 ' + (state.settings?.locationName || 'unknown'));
+    return;
+  }
+});

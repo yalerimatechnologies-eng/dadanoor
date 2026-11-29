@@ -1,4 +1,4 @@
-const CACHE = 'dn-v2';
+const CACHE = 'dn-v3';
 const CORE = ['./','./index.html','./manifest.json','./src/app.js','./src/db.js','./src/i18n.js','./src/prayerEngine.js','./src/soundAndSync.js','./src/dashboardViews.js','./src/notify.js','./src/styles.css','./public/dadanoor.png','./public/audio/makkah.mp3','./public/audio/madina.mp3','./public/audio/fajr.mp3','./public/audio/alaqsa.mp3'];
 
 self.addEventListener('install', e => {

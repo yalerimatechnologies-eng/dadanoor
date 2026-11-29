@@ -168,6 +168,23 @@ export function renderSoundTab(state) {
         <input type="range" id="vol-slider" min="0.5" max="2.0" step="0.05" value="${settings.alarmVolume || 1.6}" style="width:100%;accent-color:var(--red);" />
       </div>
 
+      <div id="dn-test-panel" style="margin-bottom:1.1rem;padding:0.95rem 1.15rem;border-radius:1.2rem;background:rgba(255,255,255,0.06);border:1px solid rgba(192,192,192,0.35);">
+        <div style="font-size:0.9rem;font-weight:900;margin-bottom:0.2rem;">🧪 Prayer Tone Test Lab</div>
+        <div style="font-size:0.7rem;color:var(--silver);margin-bottom:0.7rem;">Test the Adhan, notification and location without waiting for prayer time.</div>
+        <select id="test-tone" class="glass-input" style="background:#111;margin-bottom:0.6rem;">
+          ${REAL_ADHAN_LIBRARY.map(s => `<option value="${s.id}" ${(settings.selectedSound||'makkah_ali_mulla')===s.id?'selected':''}>${s.name}</option>`).join('')}
+        </select>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.5rem;">
+          <button id="test-start-btn" class="btn-electric">▶ Start Tone</button>
+          <button id="test-stop-btn" class="btn-electric" style="background:rgba(255,255,255,0.18);box-shadow:none;">■ Stop Tone</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+          <button id="test-notify-btn" class="btn-electric" style="background:rgba(255,255,255,0.12);box-shadow:none;">🔔 Test Notification</button>
+          <button id="test-loc-btn" class="btn-electric" style="background:rgba(255,255,255,0.12);box-shadow:none;">📍 Test Location</button>
+        </div>
+        <div id="test-status" style="font-size:0.74rem;color:var(--silver);margin-top:0.6rem;">Ready.</div>
+      </div>
+
       <div class="grid-2">
         ${REAL_ADHAN_LIBRARY.map(s => {
           const isSelected = (settings.selectedSound || 'makkah_ali_mulla') === s.id;
