@@ -6,6 +6,18 @@
   <title>DADA NOOR — دادا نور</title>
   <link rel="icon" type="image/png" href="./public/dadanoor.png" />
   <link rel="stylesheet" href="./src/styles.css" />
+<!-- dn-fast -->
+<link rel="preload" href="./public/dadanoor.png" as="image">
+<link rel="modulepreload" href="./src/app.js">
+<link rel="modulepreload" href="./src/db.js">
+<link rel="modulepreload" href="./src/i18n.js">
+<link rel="modulepreload" href="./src/prayerEngine.js">
+<link rel="modulepreload" href="./src/soundAndSync.js">
+<link rel="modulepreload" href="./src/dashboardViews.js">
+<link rel="modulepreload" href="./src/notify.js">
+<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})})}</script>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#FF1744">
 </head>
 <body>
   <div class="ambient-bg">

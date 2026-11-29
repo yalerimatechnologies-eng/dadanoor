@@ -542,3 +542,10 @@ document.addEventListener('click', async (e) => {
     return;
   }
 });
+
+/* dn-warm: preload Adhan audio so it starts instantly */
+window.addEventListener('load', () => {
+  (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => {
+    ['makkah', 'madina', 'fajr', 'alaqsa'].forEach(n => fetch('./public/audio/' + n + '.mp3').catch(() => {}));
+  }, { timeout: 4000 });
+});

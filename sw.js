@@ -1,4 +1,4 @@
-const CACHE = 'dn-v3';
+const CACHE = 'dn-v4';
 const CORE = ['./','./index.html','./manifest.json','./src/app.js','./src/db.js','./src/i18n.js','./src/prayerEngine.js','./src/soundAndSync.js','./src/dashboardViews.js','./src/notify.js','./src/styles.css','./public/dadanoor.png','./public/audio/makkah.mp3','./public/audio/madina.mp3','./public/audio/fajr.mp3','./public/audio/alaqsa.mp3'];
 
 self.addEventListener('install', e => {
@@ -6,12 +6,12 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim()));
 });
 
-async function audioResponse(req) {
+async function audioFast(req) {
   const c = await caches.open(CACHE);
-  let res = await c.match(req.url);
+  let res = await c.match(req.url, { ignoreSearch: true });
   if (!res) {
     res = await fetch(req.url);
     if (res.ok) c.put(req.url, res.clone());
@@ -20,17 +20,32 @@ async function audioResponse(req) {
   if (!range || !res.ok) return res;
   const buf = await res.arrayBuffer();
   const m = /bytes=(\d+)-(\d*)/.exec(range);
-  if (!m) return res;
+  if (!m) return new Response(buf, { status: 200, headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(buf.byteLength), 'Accept-Ranges': 'bytes' } });
   const start = +m[1];
-  const end = m[2] ? +m[2] : buf.byteLength - 1;
+  const end = m[2] ? Math.min(+m[2], buf.byteLength - 1) : buf.byteLength - 1;
   return new Response(buf.slice(start, end + 1), {
     status: 206,
     headers: {
       'Content-Type': 'audio/mpeg',
+      'Accept-Ranges': 'bytes',
       'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.byteLength,
       'Content-Length': String(end - start + 1)
     }
   });
+}
+
+async function staleWhileRevalidate(req, evt) {
+  const c = await caches.open(CACHE);
+  const cached = await c.match(req, { ignoreSearch: true });
+  const net = fetch(req).then(res => {
+    if (res && res.ok) c.put(req, res.clone());
+    return res;
+  }).catch(() => null);
+  if (cached) { evt.waitUntil(net); return cached; }
+  const res = await net;
+  if (res) return res;
+  const fb = await c.match('./index.html');
+  return fb || new Response('Offline', { status: 503 });
 }
 
 self.addEventListener('fetch', e => {
@@ -39,16 +54,10 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/public/audio/')) {
-    e.respondWith(audioResponse(req).catch(() => caches.match(req.url)));
+    e.respondWith(audioFast(req).catch(() => caches.match(req.url, { ignoreSearch: true })));
     return;
   }
-  e.respondWith(
-    fetch(req).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(req, copy));
-      return res;
-    }).catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
-  );
+  e.respondWith(staleWhileRevalidate(req, e));
 });
 
 self.addEventListener('notificationclick', e => {
