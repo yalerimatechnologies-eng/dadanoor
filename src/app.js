@@ -896,7 +896,7 @@ function dnPage(tab, schedule) {
 }
 
 /* ---- rich always-on notification ---- */
-function dnPushStatus() {
+function dnPushStatusOld() {
   if (!state.settings) return;
   const cfg = notifCfg(state.settings);
   if (cfg.persistent === false) return;
@@ -1319,3 +1319,45 @@ document.addEventListener('click', async (e) => {
     UI.toast('Refreshing offline files'); return;
   }
 });
+
+/* dn-ongoing: always-on prayer card, returns if cleared, shows the next two tasks */
+function dnPushStatus() {
+  if (!state.settings) return;
+  const cfg = notifCfg(state.settings);
+  if (cfg.persistent === false) return;
+  const now = new Date();
+  const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+  const ag = P.dnAgenda(state.settings, sch, now, t);
+  const ln = (i) => i.label + '  ' + fmt(i.time);
+  let title, first, more = [];
+  if (ag.length) {
+    title = 'Next:  ' + ln(ag[0]);
+    first = ag.length > 1 ? 'Then:  ' + ag.slice(1, 3).map(ln).join('   |   ') : 'Nothing else is scheduled today';
+    more = ag.slice(0, 5).map(i => '- ' + i.label + '   ' + fmt(i.time) + '   (in ' + P.rel(i.time - now) + ')');
+  } else {
+    title = 'Next:  ' + t(sch.nextPrayer) + '  ' + fmt(sch.nextPrayerTime);
+    first = 'All of today\'s tasks are complete';
+  }
+  const row = sch.list.filter(p => p.key !== 'sunrise').map(p => t(p.key) + ' ' + fmt(p.time)).join('   |   ');
+  const body = [first].concat(more.length ? ['Upcoming today:'] : [], more, [row, state.settings.locationName]).join('\n');
+  notifyStatusRich(title, body);
+}
+
+async function dnEnsureStatus() {
+  try {
+    if (!state.settings || notifState() !== 'granted') return;
+    if (notifCfg(state.settings).persistent === false) return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+    const list = await reg.getNotifications({ tag: 'dn-status' });
+    if (!list.length) dnPushStatus();
+  } catch {}
+}
+setInterval(dnEnsureStatus, 8000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') dnEnsureStatus(); });
+window.addEventListener('focus', dnEnsureStatus);
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.ready.then(async (reg) => {
+    try { if ('periodicSync' in reg) await reg.periodicSync.register('dn-keepalive', { minInterval: 15 * 60 * 1000 }); } catch {}
+  }).catch(() => {});
+}

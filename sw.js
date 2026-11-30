@@ -1,4 +1,4 @@
-const CACHE = 'dn-v1795988847';
+const CACHE = 'dn-v1796006351';
 const CORE = ["./", "./index.html", "./manifest.json", "./src/app.js", "./src/cloud.js", "./src/cloudUi.js", "./src/compass.js", "./src/dashboardViews.js", "./src/db.js", "./src/i18n.js", "./src/icons.js", "./src/icons2.js", "./src/install.js", "./src/notifCard.js", "./src/notify.js", "./src/pages.js", "./src/prayerEngine.js", "./src/quran2.js", "./src/report.js", "./src/soundAndSync.js", "./src/theme.js", "./src/ui.js", "./public/dadanoor.png", "./public/manifest.json", "./public/audio/alaqsa.mp3", "./public/audio/fajr.mp3", "./public/audio/madina.mp3", "./public/audio/makkah.mp3"];
 
 self.addEventListener('install', e => {
@@ -83,12 +83,22 @@ async function dnPersistent() {
 
 self.addEventListener('notificationclose', e => {
   const n = e.notification;
-  if (n.tag === 'dn-status') {
-    e.waitUntil(dnPersistent().then(on => on ? self.registration.showNotification(n.title, {
-      body: n.body, icon: './public/dadanoor.png', badge: './public/dadanoor.png',
-      tag: 'dn-status', silent: true, requireInteraction: true
-    }) : null));
-  }
+  if (n.tag !== 'dn-status') return;
+  e.waitUntil(dnPersistent().then(on => on ? self.registration.showNotification(n.title, {
+    body: n.body, icon: n.icon || './public/dadanoor.png', badge: './public/dadanoor.png', image: n.image || undefined,
+    tag: 'dn-status', silent: true, requireInteraction: true, renotify: false, data: n.data, timestamp: n.timestamp
+  }) : null));
+});
+
+self.addEventListener('periodicsync', e => {
+  if (e.tag !== 'dn-keepalive') return;
+  e.waitUntil(self.registration.getNotifications({ tag: 'dn-status' }).then(list => {
+    if (list.length) return null;
+    return dnPersistent().then(on => on ? self.registration.showNotification('DADA NOOR', {
+      body: 'Prayer times are active. Open the app to refresh your upcoming tasks.',
+      icon: './public/dadanoor.png', badge: './public/dadanoor.png', tag: 'dn-status', silent: true, requireInteraction: true
+    }) : null);
+  }));
 });
 
 self.addEventListener('message', e => {
