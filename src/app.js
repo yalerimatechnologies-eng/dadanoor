@@ -879,7 +879,7 @@ function dnPage(tab, schedule) {
   ctx.quranLast = { n: qpf.last || 0, name: (qs.list && qpf.last) ? ((qs.list.find(x => x.number === qpf.last) || {}).englishName || '') : '' };
   ctx.range = state.rpRange || '7';
   switch (tab) {
-    case 'home': { const h = P.renderHome(ctx), hero = TH.renderHero(ctx); const re = /<div class="noor-glass-card" style="text-align:center;">.*?--:--:--<\/div><\/div>/s; return re.test(h) ? h.replace(re, () => hero) : hero + h; }
+    case 'home': { const h = P.renderHome(ctx), hero = TH.renderHero(ctx); const re = /<div class="noor-glass-card" style="text-align:center;">.*?--:--:--<\/div><\/div>/s; return re.test(h) ? h.replace(re, () => hero + dnNextCard(ctx)) : hero + dnNextCard(ctx) + h; }
     case 'quran': { const mh = MS.render(ctx, render); if (mh !== null) return mh; return (qs.open && qs.surah && !qs.loadingS && qpf.paper !== false) ? QP.renderPaper(qs, qpf) : P.renderQuran(ctx, render); }
     case 'qibla': return CP.renderCompass(ctx);
     case 'reminders': return P.renderReminders(ctx) + UI.renderTonePanel(notifCfg(state.settings));
@@ -1362,3 +1362,114 @@ if ('serviceWorker' in navigator) {
     try { if ('periodicSync' in reg) await reg.periodicSync.register('dn-keepalive', { minInterval: 15 * 60 * 1000 }); } catch {}
   }).catch(() => {});
 }
+
+/* dn-next-card: welcome card with the next action, plus page persistence after refresh */
+(function () {
+  if (document.getElementById('dn-next-css')) return;
+  const s = document.createElement('style');
+  s.id = 'dn-next-css';
+  s.textContent = '.dn-nx{position:relative;overflow:hidden;border-radius:1.7rem;padding:1.15rem;color:#fff;background:radial-gradient(110% 90% at 0% 0%,var(--red-glow),transparent 60%),linear-gradient(145deg,#101018,#1d0d14);border:1.5px solid rgba(255,255,255,.18);box-shadow:0 20px 50px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.2)}' +
+    '.dn-nx.gold{background:radial-gradient(110% 90% at 0% 0%,rgba(212,175,55,.5),transparent 60%),linear-gradient(145deg,#0c0a05,#1e1608);border-color:rgba(255,215,0,.55)}' +
+    '.dn-nx-top{display:flex;gap:.85rem;align-items:center}' +
+    '.dn-nx-ic{width:56px;height:56px;border-radius:17px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,var(--red),#2a0a12);box-shadow:0 0 24px var(--red-glow);border:1px solid rgba(255,255,255,.3)}' +
+    '.dn-nx-w{font-size:.72rem;color:#c9ccd6;letter-spacing:.4px}' +
+    '.dn-nx-k{display:inline-block;margin:.2rem 0;padding:.14rem .55rem;border-radius:2rem;font-size:.6rem;font-weight:800;letter-spacing:.8px;text-transform:uppercase;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);color:#FFD700}' +
+    '.dn-nx-t{font-size:1.12rem;font-weight:900;line-height:1.25}' +
+    '.dn-nx-m{font-size:.8rem;color:#d7d9e0;line-height:1.6;margin-top:.7rem}' +
+    '.dn-nx-btn{width:100%;margin-top:.9rem;padding:.85rem;border:0;border-radius:1rem;background:linear-gradient(135deg,var(--red),color-mix(in srgb,var(--red) 62%,#000));color:#fff;font-weight:900;font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.5rem;box-shadow:0 10px 26px var(--red-glow)}' +
+    '.dn-nx-up{margin-top:.85rem;padding-top:.7rem;border-top:1px solid rgba(255,255,255,.14);font-size:.74rem;color:#c9ccd6;line-height:1.7}';
+  document.head.appendChild(s);
+})();
+
+function dnNextCard(c) {
+  try {
+    const now = state.now || new Date();
+    const sch = c.schedule, ag = c.agenda || [];
+    const name = String((state.activeUser && state.activeUser.name) || '').trim().split(' ')[0];
+    const isSuper = state.activeUser && state.activeUser.role === 'superadmin';
+    const chk = P.getChecks(), prayed = RP.getPrayed();
+    const FARD = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+    const gl = (k) => (sch.list.find(x => x.key === k) || {}).time;
+    const h = now.getHours();
+    const hello = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '');
+    let a = null, skip = 0;
+
+    if (!a && 'Notification' in window && Notification.permission !== 'granted') {
+      a = { ic: 'bell', k: 'Do this first', title: 'Turn on notifications', msg: 'So the Adhan and your reminders can reach you, even when the screen is off.', btn: 'Allow notifications', attr: 'id="dn-next-notif"' };
+    }
+    if (!a && FARD.includes(sch.nextPrayer) && (sch.nextPrayerTime - now) / 60000 <= 30) {
+      a = { ic: 'clock', k: 'Prayer is near', title: 'Prepare for ' + t(sch.nextPrayer), msg: t(sch.nextPrayer) + ' is at ' + fmt(sch.nextPrayerTime) + ', in ' + P.rel(sch.nextPrayerTime - now) + '. Make wudu and get ready.', btn: 'Open prayer times', tab: 'prayers' };
+    }
+    if (!a) {
+      for (let i = FARD.length - 1; i >= 0; i--) {
+        const k = FARD[i], tm = gl(k);
+        if (tm && tm <= now && now - tm < 3 * 3600000 && !prayed[k]) {
+          a = { ic: 'check', k: 'Keep your record', title: 'Have you prayed ' + t(k) + '?', msg: t(k) + ' was at ' + fmt(tm) + '. Tap below once you have prayed it.', btn: 'Mark ' + t(k) + ' as prayed', attr: 'data-pray-mark="' + k + '"' };
+          break;
+        }
+      }
+    }
+    const fajr = gl('fajr'), dh = gl('dhuhr'), asr = gl('asr'), isha = gl('isha');
+    if (!a && fajr && dh && now >= fajr && now < dh && !chk.adhkarM) a = { ic: 'sun', k: 'Morning', title: 'Read your morning adhkar', msg: 'Start the day with remembrance of Allah.', btn: 'Mark morning adhkar done', attr: 'data-dn-check="adhkarM"' };
+    if (!a && sch.duha && dh && now >= sch.duha && now.getTime() < dh.getTime() - 25 * 60000 && !chk.duha) a = { ic: 'sun', k: 'Sunnah', title: 'Pray Salatul Duha', msg: 'The Duha prayer is best prayed now, before Dhuhr.', btn: 'Mark Duha done', attr: 'data-dn-check="duha"' };
+    if (!a && asr && isha && now >= asr && now < isha && !chk.adhkarE) a = { ic: 'moon', k: 'Evening', title: 'Read your evening adhkar', msg: 'Protect your evening with remembrance of Allah.', btn: 'Mark evening adhkar done', attr: 'data-dn-check="adhkarE"' };
+    if (!a && !chk.quran) {
+      let pg = 1; try { pg = JSON.parse(localStorage.getItem('dn_mushaf') || '{}').page || 1; } catch {}
+      a = { ic: 'book', k: 'Today\'s habit', title: 'Read some Quran', msg: 'Continue from page ' + pg + '. Tick it in the checklist when you finish.', btn: 'Continue reading', tab: 'quran' };
+    }
+    if (!a && ag.length) { a = { ic: 'bell', k: 'Coming up', title: ag[0].label, msg: 'At ' + fmt(ag[0].time) + ', in ' + P.rel(ag[0].time - now) + '.', btn: 'Open reminders', tab: 'reminders' }; skip = 1; }
+    if (!a) a = { ic: 'beads', k: 'All done', title: 'You are on track today', msg: 'Everything for today is complete. Fill the time with dhikr.', btn: 'Open tasbih', tab: 'tasbih' };
+
+    const up = ag.slice(skip, skip + 2).map(i => dnEsc(i.label) + '  ' + fmt(i.time) + '  (in ' + P.rel(i.time - now) + ')').join('<br>');
+    const btn = a.tab
+      ? '<button class="dn-go dn-nx-btn" data-tab="' + a.tab + '">' + ico('chevR', 16) + ' ' + dnEsc(a.btn) + '</button>'
+      : '<button class="dn-nx-btn" ' + a.attr + '>' + ico('check', 16) + ' ' + dnEsc(a.btn) + '</button>';
+    return '<div class="dn-nx' + (isSuper ? ' gold' : '') + '"><div class="dn-nx-top"><div class="dn-nx-ic">' + ico(a.ic, 27) + '</div><div><div class="dn-nx-w">' + dnEsc(hello) + '. Welcome back.</div><span class="dn-nx-k">' + dnEsc(a.k) + '</span><div class="dn-nx-t">' + dnEsc(a.title) + '</div></div></div>' +
+      '<div class="dn-nx-m">' + dnEsc(a.msg) + '</div>' + btn + (up ? '<div class="dn-nx-up"><b style="color:#FFD700;">Then:</b><br>' + up + '</div>' : '') + '</div>';
+  } catch (err) { return ''; }
+}
+
+document.addEventListener('click', async (e) => {
+  if (!(e.target.closest && e.target.closest('#dn-next-notif'))) return;
+  await setupDeviceAccess(); await requestNotifPermission();
+  if (Notification.permission === 'granted') { pushStatus(); UI.toast('Notifications are on'); }
+  render();
+});
+
+setInterval(() => {
+  if (state.isAuthenticated && state.dashTab === 'home' && !document.getElementById('dn-overlay') && !document.getElementById('dn-confirm') && !document.getElementById('dn-gate')) render();
+}, 30000);
+
+/* ---- stay on the same page after refresh ---- */
+const DN_SESS = 'dn_session';
+let dnSessReady = false;
+function dnSessSave() {
+  if (!dnSessReady) return;
+  try {
+    if (state.isAuthenticated && state.activeUser) localStorage.setItem(DN_SESS, JSON.stringify({ id: state.activeUser.id, tab: state.dashTab, y: Math.round(window.scrollY) }));
+    else localStorage.removeItem(DN_SESS);
+  } catch {}
+}
+const _dnRenderS = render;
+render = function () { _dnRenderS(); try { dnSessSave(); } catch {} };
+let dnScrollT = 0;
+window.addEventListener('scroll', () => { clearTimeout(dnScrollT); dnScrollT = setTimeout(dnSessSave, 300); }, { passive: true });
+(function dnSessRestore() {
+  let sess = null;
+  try { sess = JSON.parse(localStorage.getItem(DN_SESS) || 'null'); } catch {}
+  if (!sess || !sess.id) { dnSessReady = true; return; }
+  let tries = 0;
+  const iv = setInterval(() => {
+    tries++;
+    if (state.settings && state.profiles && state.profiles.length) {
+      clearInterval(iv);
+      const u = state.profiles.find(p => p.id === sess.id);
+      dnSessReady = true;
+      if (u) {
+        state.activeUser = u; state.isAuthenticated = true; state.dashTab = sess.tab || 'home'; state.errorMsg = '';
+        render();
+        setTimeout(() => window.scrollTo(0, sess.y || 0), 80);
+      }
+    } else if (tries > 100) { clearInterval(iv); dnSessReady = true; }
+  }, 100);
+})();
