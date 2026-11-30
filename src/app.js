@@ -1,3 +1,4 @@
+import { preloadAdhan, unlockAudio } from './soundAndSync.js';
 import * as MS from './mushaf.js';
 import * as UI from './ui.js';
 import * as TH from './theme.js';
@@ -1575,3 +1576,204 @@ render = function () {
     }
   } catch {}
 };
+
+/* dn-instant-alarm: exact-time Adhan, keep-alive, notification dropdown */
+(function () {
+  if (document.getElementById('dn-nb-css')) return;
+  const s = document.createElement('style');
+  s.id = 'dn-nb-css';
+  s.textContent =
+    '.dn-nb{margin:.7rem 0;border-radius:1.4rem;color:#fff;overflow:hidden;background:radial-gradient(110% 120% at 0% 0%,var(--red-glow),transparent 60%),linear-gradient(145deg,#101018,#1d0d14);border:1.5px solid rgba(255,255,255,.18);box-shadow:0 14px 36px rgba(0,0,0,.35)}' +
+    '.dn-nb-h{width:100%;display:flex;align-items:center;gap:.7rem;padding:.7rem .85rem;background:none;border:0;color:inherit;cursor:pointer;text-align:left}' +
+    '.dn-nb-ic{width:38px;height:38px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,var(--red),#2a0a12);box-shadow:0 0 16px var(--red-glow)}' +
+    '.dn-nb-t{flex:1;min-width:0}.dn-nb-t b{display:block;font-size:.84rem}.dn-nb-t span{display:block;font-size:.68rem;color:#c9ccd6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.dn-nb-badge{font-size:.6rem;font-weight:800;padding:.18rem .55rem;border-radius:2rem;border:1px solid currentColor;white-space:nowrap}' +
+    '.dn-nb-ar{display:inline-flex;transition:transform .25s}.dn-nb.open .dn-nb-ar{transform:rotate(90deg)}' +
+    '.dn-nb-b{display:none;padding:0 .85rem .85rem}.dn-nb.open .dn-nb-b{display:block}.dn-nb.anim .dn-nb-b{animation:dnNbIn .28s ease}' +
+    '@keyframes dnNbIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}' +
+    '.dn-nb-nx{padding:.7rem .8rem;border-radius:1rem;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);margin-bottom:.6rem}' +
+    '.dn-nb-nx small{font-size:.6rem;letter-spacing:1px;color:#bbb}.dn-nb-nx div{font-size:1.02rem;font-weight:900;margin-top:.1rem}' +
+    '.dn-nb-g{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-bottom:.6rem}' +
+    '.dn-nb-btn{padding:.65rem .5rem;border:1px solid rgba(255,255,255,.28);border-radius:.85rem;background:rgba(255,255,255,.08);color:#fff;font-weight:800;font-size:.72rem;cursor:pointer}' +
+    '.dn-nb-btn.on{background:var(--red);border-color:transparent}' +
+    '.dn-nb-h4{font-size:.7rem;font-weight:900;color:#FFD700;margin:.5rem 0 .3rem;letter-spacing:.5px}' +
+    '.dn-nb-row{display:flex;justify-content:space-between;gap:.5rem;padding:.42rem 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:.74rem;line-height:1.4}.dn-nb-row span:last-child{color:#c9ccd6;white-space:nowrap}' +
+    '.dn-nb-warn{padding:.6rem .75rem;border-radius:.9rem;background:rgba(255,23,68,.15);border:1px solid var(--red);font-size:.7rem;line-height:1.55;margin-bottom:.6rem}';
+  document.head.appendChild(s);
+})();
+
+/* ---- notification log ---- */
+function dnLog(title, body) {
+  try {
+    const a = JSON.parse(localStorage.getItem('dn_nlog') || '[]');
+    a.unshift({ t: Date.now(), title: String(title || ''), body: String(body || '') });
+    localStorage.setItem('dn_nlog', JSON.stringify(a.slice(0, 20)));
+  } catch {}
+  try { if (typeof dnNOpen !== 'undefined' && dnNOpen) dnInjectBar(); } catch {}
+}
+const _dnRS = dnReminderShow;
+dnReminderShow = function (info) { try { dnLog(info.title, info.body || ''); } catch {} return _dnRS(info); };
+
+/* ---- instant Adhan ---- */
+function dnFireAlarm(info) {
+  if (!state.settings) return;
+  state.activeAlertBanner = info;
+  state.liveAdhanPlaying = info.sound;
+  try { playLoudRealAdhan(info.sound, state.settings.alarmVolume || 1.6, null, () => { state.liveAdhanPlaying = null; render(); }); } catch {}
+  try { dnPrayerNotify(info); } catch {}
+  try { dnAlarmOverlay(info); } catch {}
+  try { dnLog(info.title, info.label); } catch {}
+  render();
+}
+
+['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, () => { try { unlockAudio(); } catch {} }, { passive: true }));
+
+let dnPreSig = '';
+setInterval(() => {
+  if (!state.settings) return;
+  const ids = [state.settings.selectedSound || 'makkah_ali_mulla', 'makkah_fajr'];
+  const sig = ids.join();
+  if (sig !== dnPreSig) { dnPreSig = sig; preloadAdhan(ids).catch(() => {}); }
+}, 3000);
+
+let dnAlarmT = 0;
+function dnArm() {
+  clearTimeout(dnAlarmT);
+  if (!state.settings) { dnAlarmT = setTimeout(dnArm, 2000); return; }
+  const S = state.settings, now = new Date();
+  const sch = computePrayers(S.lat, S.lng, now, S.method, S.asrMethod, S.adjustments);
+  const c = [sch.nextPrayerTime.getTime()];
+  sch.list.forEach(p => {
+    if (p.time > now) c.push(p.time.getTime());
+    ((S.advanceReminders && S.advanceReminders[p.key]) || []).forEach(r => {
+      if (r.enabled) { const x = p.time.getTime() - r.minutesBefore * 60000; if (x > now.getTime()) c.push(x); }
+    });
+  });
+  const nx = Math.min.apply(null, c.filter(x => x > now.getTime() - 1));
+  const d = Math.max(0, nx - Date.now()) + 40;
+  dnAlarmT = setTimeout(() => {
+    try {
+      const n2 = new Date();
+      const s2 = computePrayers(S.lat, S.lng, n2, S.method, S.asrMethod, S.adjustments);
+      evaluateAlarms(s2, state.settings, n2, dnFireAlarm);
+    } catch {}
+    dnArm();
+  }, Math.min(d, 15000));
+}
+dnArm();
+setInterval(dnArm, 20000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !state.settings) return;
+  try { const n2 = new Date(), S = state.settings; evaluateAlarms(computePrayers(S.lat, S.lng, n2, S.method, S.asrMethod, S.adjustments), S, n2, dnFireAlarm); } catch {}
+  dnArm();
+});
+
+/* ---- keep-alive so the alarm can run with the screen off ---- */
+let dnKA = null, dnKAurl = null;
+function dnKAon() { try { return localStorage.getItem('dn_ka') !== '0'; } catch { return true; } }
+function dnKAwav() {
+  if (dnKAurl) return dnKAurl;
+  const sr = 8000, n = sr, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const w = (o, x) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 150 * i / sr) * 40), true);
+  dnKAurl = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  return dnKAurl;
+}
+function dnKAstart() {
+  if (!dnKAon() || dnKA) return;
+  const a = new Audio(dnKAwav());
+  a.loop = true; a.volume = 1; dnKA = a;
+  a.addEventListener('pause', () => { if (dnKAon() && dnKA === a) setTimeout(() => { try { a.play().catch(() => {}); } catch {} }, 1500); });
+  a.play().then(() => {
+    try {
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: 'DADA NOOR', artist: 'Prayer alarm is active', artwork: [{ src: './public/dadanoor.png', sizes: '512x512', type: 'image/png' }] });
+        navigator.mediaSession.setActionHandler('pause', () => dnKAset(false));
+      }
+    } catch {}
+    try { dnInjectBar(); } catch {}
+  }).catch(() => { dnKA = null; });
+}
+function dnKAset(on) {
+  try { localStorage.setItem('dn_ka', on ? '1' : '0'); } catch {}
+  if (on) dnKAstart();
+  else if (dnKA) { const a = dnKA; dnKA = null; try { a.pause(); } catch {} }
+  try { dnInjectBar(); } catch {}
+}
+['pointerdown', 'touchend'].forEach(ev => document.addEventListener(ev, () => { if (state.isAuthenticated) dnKAstart(); }, { passive: true }));
+
+/* ---- notification dropdown ---- */
+let dnNOpen = false;
+try { dnNOpen = localStorage.getItem('dn_nopen') === '1'; } catch {}
+
+function dnNbarBody() {
+  const S = state.settings; if (!S) return '';
+  const now = new Date();
+  const sch = computePrayers(S.lat, S.lng, now, S.method, S.asrMethod, S.adjustments);
+  const ag = P.dnAgenda(S, sch, now, t);
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  const nx = ag[0] || { label: t(sch.nextPrayer), time: sch.nextPrayerTime };
+  const ka = dnKAon() && dnKA && !dnKA.paused;
+  let log = []; try { log = JSON.parse(localStorage.getItem('dn_nlog') || '[]'); } catch {}
+  const warn = perm === 'denied' ? '<div class="dn-nb-warn"><b>Notifications are blocked.</b> Tap the lock icon beside the address, then Permissions, Notifications, Allow. Then come back and tap Enable.</div>' : '';
+  return warn +
+    '<div class="dn-nb-nx"><small>NEXT</small><div>' + dnEsc(nx.label) + '  ' + fmt(nx.time) + '</div><span style="font-size:.7rem;color:#c9ccd6;">in ' + P.rel(nx.time - now) + '</span></div>' +
+    '<div class="dn-nb-g">' +
+    (perm !== 'granted' ? '<button class="dn-nb-btn on" id="dn-nb-enable">Enable notifications</button>' : '<button class="dn-nb-btn" id="dn-nb-test">Test Adhan alarm</button>') +
+    (state.liveAdhanPlaying ? '<button class="dn-nb-btn on" id="dn-nb-stop">Stop Adhan</button>' : '<button class="dn-nb-btn' + (ka ? ' on' : '') + '" id="dn-nb-ka">Alarm keep-alive: ' + (ka ? 'ON' : 'OFF') + '</button>') +
+    '</div>' +
+    '<div class="dn-nb-h4">UPCOMING</div>' +
+    (ag.slice(0, 4).map(i => '<div class="dn-nb-row"><span>' + dnEsc(i.label) + '</span><span>' + fmt(i.time) + '</span></div>').join('') || '<div class="dn-nb-row"><span>Nothing else today</span><span></span></div>') +
+    '<div class="dn-nb-h4">RECENT</div>' +
+    (log.slice(0, 5).map(l => '<div class="dn-nb-row"><span>' + dnEsc(l.title) + '</span><span>' + new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }) + '</span></div>').join('') || '<div class="dn-nb-row"><span>No notifications yet</span><span></span></div>');
+}
+
+function dnInjectBar(anim) {
+  const old = document.getElementById('dn-nbar');
+  if (!state.isAuthenticated || !state.settings) { if (old) old.remove(); return; }
+  const nav = document.querySelector('.nav-pills');
+  if (!nav) return;
+  const now = new Date();
+  const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  const bc = perm === 'granted' ? '#1fb868' : perm === 'denied' ? '#FF1744' : '#D4AF37';
+  const bt = perm === 'granted' ? 'On' : perm === 'denied' ? 'Blocked' : 'Off';
+  const el = document.createElement('div');
+  el.id = 'dn-nbar';
+  el.className = 'dn-nb' + (dnNOpen ? ' open' : '') + (anim ? ' anim' : '');
+  el.innerHTML = '<button class="dn-nb-h" data-nb-toggle aria-expanded="' + dnNOpen + '"><span class="dn-nb-ic">' + ico('bell', 19) + '</span>' +
+    '<span class="dn-nb-t"><b>Notifications</b><span>Next: ' + dnEsc(t(sch.nextPrayer)) + ' ' + fmt(sch.nextPrayerTime) + '</span></span>' +
+    '<span class="dn-nb-badge" style="color:' + bc + '">' + bt + '</span><span class="dn-nb-ar">' + ico('chevR', 18) + '</span></button>' +
+    '<div class="dn-nb-b">' + (dnNOpen ? dnNbarBody() : '') + '</div>';
+  if (old) old.remove();
+  nav.parentNode.insertBefore(el, nav);
+}
+
+const _dnRenderN = render;
+render = function () { _dnRenderN(); try { dnInjectBar(); } catch {} };
+setInterval(() => { if (dnNOpen && state.isAuthenticated && !document.getElementById('dn-overlay')) dnInjectBar(); }, 10000);
+
+document.addEventListener('click', async (e) => {
+  const q = (x) => e.target.closest && e.target.closest(x);
+  if (q('[data-nb-toggle]')) {
+    dnNOpen = !dnNOpen;
+    try { localStorage.setItem('dn_nopen', dnNOpen ? '1' : '0'); } catch {}
+    dnInjectBar(true);
+    return;
+  }
+  if (q('#dn-nb-enable')) {
+    await setupDeviceAccess(); await requestNotifPermission();
+    if (Notification.permission === 'granted') { pushStatus(); UI.toast('Notifications are on'); }
+    render();
+    return;
+  }
+  if (q('#dn-nb-test')) {
+    try { unlockAudio(); } catch {}
+    dnFireAlarm({ title: 'TEST  DHUHR PRAYER TIME', label: 'Testing your Adhan alarm. Tap Stop to end it.', sound: (state.settings && state.settings.selectedSound) || 'makkah_ali_mulla', isAdhan: true });
+    return;
+  }
+  if (q('#dn-nb-stop')) { stopAdhanPlayback(); state.liveAdhanPlaying = null; state.activeAlertBanner = null; render(); return; }
+  if (q('#dn-nb-ka')) { dnKAset(!(dnKAon() && dnKA && !dnKA.paused)); return; }
+});

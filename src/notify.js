@@ -85,7 +85,7 @@ async function show(title, opts) {
   try {
     if (notifState() !== 'granted') return false;
     try {
-      if (CFG.cardImage !== false && window.__dnCard && !opts.image) {
+      if (CFG.cardImage !== false && window.__dnCard && !opts.image && !(opts.data && opts.data.type === 'prayer')) {
         const im = await window.__dnCard(title, opts.body || '', (opts.data && opts.data.type) || 'status');
         if (im) opts = { ...opts, image: im };
       }

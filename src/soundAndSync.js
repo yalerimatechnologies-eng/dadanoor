@@ -24,7 +24,53 @@ function startVibe() {
   vibeTimer = setInterval(() => { try { navigator.vibrate(pat); } catch {} }, 3600);
 }
 
+const bufCache = {};
+let bufSrc = null;
+function stopBuf() {
+  if (bufSrc) { try { bufSrc.onended = null; bufSrc.stop(); } catch {} bufSrc = null; }
+}
+function playBuf(buf, vol, onEnded) {
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const comp = audioCtx.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-14, audioCtx.currentTime);
+  comp.knee.setValueAtTime(30, audioCtx.currentTime);
+  comp.ratio.setValueAtTime(10, audioCtx.currentTime);
+  comp.attack.setValueAtTime(0.003, audioCtx.currentTime);
+  comp.release.setValueAtTime(0.2, audioCtx.currentTime);
+  const g = audioCtx.createGain();
+  g.gain.value = Math.min(2.5, Math.max(0.2, vol));
+  src.connect(comp); comp.connect(g); g.connect(audioCtx.destination);
+  bufSrc = src;
+  src.onended = () => { if (bufSrc === src) { bufSrc = null; stopVibe(); if (onEnded) onEnded(); } };
+  src.start(0);
+  startVibe();
+  return { addEventListener: (ev, fn) => { if (ev === 'playing') setTimeout(fn, 0); }, pause: stopBuf };
+}
+export function unlockAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  try { const b = audioCtx.createBuffer(1, 1, 22050), x = audioCtx.createBufferSource(); x.buffer = b; x.connect(audioCtx.destination); x.start(0); } catch {}
+}
+export async function preloadAdhan(ids) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audioCtx) audioCtx = new Ctx();
+  for (const id of ids) {
+    const s = REAL_ADHAN_LIBRARY.find(x => x.id === id);
+    if (!s || bufCache[s.url]) continue;
+    try {
+      const r = await fetch(s.url);
+      if (!r.ok) continue;
+      bufCache[s.url] = await audioCtx.decodeAudioData(await r.arrayBuffer());
+    } catch {}
+  }
+}
+
 export function stopAdhanPlayback() {
+  stopBuf();
   stopVibe();
   if (activeAudioElement) {
     try {
@@ -37,6 +83,10 @@ export function stopAdhanPlayback() {
 
 export function playLoudRealAdhan(soundId = 'makkah_ali_mulla', volumeMultiplier = 1.6, customUrl = null, onEnded = null) {
   stopAdhanPlayback();
+
+  const _s0 = REAL_ADHAN_LIBRARY.find(s => s.id === soundId) || REAL_ADHAN_LIBRARY[0];
+  const _b0 = !customUrl && bufCache[_s0.url];
+  if (_b0 && audioCtx && audioCtx.state === 'running') return playBuf(_b0, volumeMultiplier, onEnded);
 
   const selected = REAL_ADHAN_LIBRARY.find(s => s.id === soundId) || REAL_ADHAN_LIBRARY[0];
   const src = customUrl || selected.url;
