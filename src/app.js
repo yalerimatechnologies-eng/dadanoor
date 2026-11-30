@@ -2215,3 +2215,79 @@ const _dnCmMount0 = dnCmMount;
 dnCmMount = function () { _dnCmMount0(); try { dnSettingsAcc(); } catch (e) {} };
 const _dnRenderCC = render;
 render = function () { _dnRenderCC(); try { dnSettingsAcc(); } catch (e) {} try { dnLoginTweaks(); } catch (e) {} };
+
+/* dn-look-pack: theme icons, no top card, client look, glass notifications, fast updates */
+(function () {
+  if (document.getElementById('dn-look-css')) return;
+  const s = document.createElement('style');
+  s.id = 'dn-look-css';
+  s.textContent =
+    '.shell>header{display:none!important}' +
+    '.dn-mi{display:flex!important;flex-direction:column;align-items:center;gap:.3rem;padding:.65rem .1rem!important;font-size:.62rem!important}' +
+    '.dn-mi svg{width:24px;height:24px}' +
+    'body.client-mode.dn-defacc{--red:#0ea5a4;--red-glow:rgba(14,165,164,.45)}' +
+    'body.client-mode .shell{max-width:none;padding:.75rem .8rem 1.5rem}' +
+    'body.client-mode .grid-2{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}' +
+    'body.client-mode:not(.admin-mode) .ambient-bg{background:radial-gradient(circle at 12% 8%,rgba(14,165,164,.28),transparent 46%),radial-gradient(circle at 90% 90%,rgba(124,77,255,.18),transparent 50%),linear-gradient(180deg,#f4fbfb,#e8f1f3)}' +
+    'html[data-theme=dark] body.client-mode .ambient-bg,html[data-theme=dim] body.client-mode .ambient-bg{background:radial-gradient(circle at 12% 8%,rgba(14,165,164,.32),transparent 46%),radial-gradient(circle at 90% 90%,rgba(124,77,255,.2),transparent 50%),linear-gradient(180deg,#071214,#0a0d16)}' +
+    'body.client-mode .noor-glass-card{backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%)}';
+  document.head.appendChild(s);
+})();
+
+const DN_MI = {
+  classic: ['Classic', '<path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"/>'],
+  auto: ['Auto', '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'],
+  light: ['Light', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
+  dim: ['Dim', '<path d="M17 18a4 4 0 0 0 0-8 5 5 0 0 0-9.6 1.2A3.5 3.5 0 0 0 8 18z"/>'],
+  dark: ['Dark', '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>']
+};
+const dnMiSvg = (k, z) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + (z || 24) + '" height="' + (z || 24) + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + DN_MI[k][1] + '</svg>';
+
+function dnLookApply() {
+  try {
+    const th = TH.getTheme();
+    document.querySelectorAll('[data-theme-set^="mode:"]').forEach(b => {
+      const k = b.dataset.themeSet.split(':')[1];
+      if (DN_MI[k] && !b.classList.contains('dn-mi')) { b.classList.add('dn-mi'); b.innerHTML = dnMiSvg(k) + '<span>' + DN_MI[k][0] + '</span>'; }
+    });
+    const cy = document.querySelector('[data-theme-cycle]');
+    if (cy && DN_MI[th.mode]) cy.innerHTML = dnMiSvg(th.mode, 19);
+    const client = state.isAuthenticated && state.activeUser && state.activeUser.role !== 'superadmin';
+    document.body.classList.toggle('client-mode', !!client);
+    document.body.classList.toggle('dn-defacc', !!client && th.accent === 'crimson');
+  } catch (e) {}
+}
+const _dnRenderLook = render;
+render = function () { _dnRenderLook(); dnLookApply(); };
+dnLookApply();
+
+/* reminder before every upcoming task, with the in-app tone */
+const dnFiredTK = new Set();
+setInterval(() => {
+  try {
+    if (!state.settings || !state.isAuthenticated) return;
+    const now = new Date(), cfg = setNotifConfig(state.settings);
+    if (cfg.prayerAlert === false) return;
+    const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+    const day = now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate();
+    P.dnAgenda(state.settings, sch, new Date(now.getTime() - 5000), t).filter(x => x.kind === 'task').forEach(x => {
+      const at = x.time.getTime() - 10 * 60000, late = now.getTime() - at, id = day + '-tk-' + x.label;
+      if (late >= 0 && late < 120000 && !dnFiredTK.has(id)) {
+        dnFiredTK.add(id);
+        notifyReminder(x.label + ' in 10 minutes', x.label + ' at ' + fmt(x.time) + '. Get ready.');
+        try { UI.playTone(cfg.tone); } catch (e) {}
+      }
+    });
+  } catch (e) {}
+}, 5000);
+
+/* installed apps pick up updates quickly */
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+  const chk = () => navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+  window.addEventListener('load', chk);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chk(); });
+  setInterval(chk, 5 * 60 * 1000);
+}
