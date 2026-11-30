@@ -879,7 +879,7 @@ function dnPage(tab, schedule) {
   ctx.quranLast = { n: qpf.last || 0, name: (qs.list && qpf.last) ? ((qs.list.find(x => x.number === qpf.last) || {}).englishName || '') : '' };
   ctx.range = state.rpRange || '7';
   switch (tab) {
-    case 'home': { const h = P.renderHome(ctx), hero = TH.renderHero(ctx); const re = /<div class="noor-glass-card" style="text-align:center;">.*?--:--:--<\/div><\/div>/s; return re.test(h) ? h.replace(re, () => hero + dnNextCard(ctx)) : hero + dnNextCard(ctx) + h; }
+    case 'home': { const h = P.renderHome(ctx), hero = TH.renderHero(ctx); const re = /<div class="noor-glass-card" style="text-align:center;">.*?--:--:--<\/div><\/div>/s; return re.test(h) ? h.replace(re, () => hero) : hero + h; }
     case 'quran': { const mh = MS.render(ctx, render); if (mh !== null) return mh; return (qs.open && qs.surah && !qs.loadingS && qpf.paper !== false) ? QP.renderPaper(qs, qpf) : P.renderQuran(ctx, render); }
     case 'qibla': return CP.renderCompass(ctx);
     case 'reminders': return P.renderReminders(ctx) + UI.renderTonePanel(notifCfg(state.settings));
@@ -1473,3 +1473,105 @@ window.addEventListener('scroll', () => { clearTimeout(dnScrollT); dnScrollT = s
     } else if (tries > 100) { clearInterval(iv); dnSessReady = true; }
   }, 100);
 })();
+
+/* dn-compact-welcome: shorter Home page and a 5-second welcome popup after login */
+(function () {
+  if (document.getElementById('dn-compact-css')) return;
+  const s = document.createElement('style');
+  s.id = 'dn-compact-css';
+  s.textContent =
+    '.dn-home{gap:.7rem!important}' +
+    '.dn-home>.noor-glass-card{padding:1rem!important;border-radius:1.4rem!important}' +
+    '.dn-home .dn-hero{padding:.95rem .95rem .85rem;border-radius:1.5rem}' +
+    '.dn-home .dn-avatar{width:48px;height:48px;font-size:1.2rem}' +
+    '.dn-home .dn-name{font-size:1.02rem}' +
+    '.dn-home .dn-clock{font-size:1.9rem;margin:.55rem 0 .05rem}' +
+    '.dn-home .dn-next{margin-top:.6rem;padding:.6rem .75rem}' +
+    '.dn-tiles{padding:.8rem!important}' +
+    '.dn-tiles>div{grid-template-columns:repeat(4,1fr)!important;gap:.4rem!important}' +
+    '.dn-tiles .dn-go{padding:.55rem .15rem!important;gap:.3rem!important;border-radius:1rem!important}' +
+    '.dn-tiles .dn-go>span:first-child{width:38px!important;height:38px!important;border-radius:12px!important}' +
+    '.dn-tiles .dn-go>span:last-child{font-size:.62rem!important;line-height:1.2;text-align:center}' +
+    '.dn-acc>:first-child{position:relative;cursor:pointer;padding-right:1.6rem}' +
+    '.dn-acc>:first-child::after{content:"";position:absolute;right:.25rem;top:.3rem;width:.5rem;height:.5rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(225deg);transition:transform .2s}' +
+    '.dn-acc.dn-closed>:first-child{margin-bottom:0!important}' +
+    '.dn-acc.dn-closed>:first-child::after{transform:rotate(45deg)}' +
+    '.dn-acc.dn-closed>:not(:first-child){display:none!important}' +
+    '#dn-welcome{position:fixed;left:12px;right:12px;top:12px;z-index:100003;max-width:460px;margin:0 auto;animation:dnWin .35s cubic-bezier(.2,.9,.3,1.1)}' +
+    '#dn-welcome .dn-nx{box-shadow:0 24px 60px rgba(0,0,0,.55)}' +
+    '#dn-welcome-x{position:absolute;top:8px;right:10px;z-index:2;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.35);color:#fff;font-size:18px;line-height:1;cursor:pointer}' +
+    '#dn-welcome-bar{position:absolute;left:0;bottom:0;height:4px;width:100%;background:linear-gradient(90deg,#FFD700,var(--red));transform-origin:left;animation:dnBar 5s linear forwards;border-radius:0 0 1.7rem 1.7rem}' +
+    '@keyframes dnWin{from{opacity:0;transform:translateY(-24px) scale(.96)}to{opacity:1;transform:none}}' +
+    '@keyframes dnBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}';
+  document.head.appendChild(s);
+})();
+
+function dnHomeCompact() {
+  if (!state.isAuthenticated || state.dashTab !== 'home') return;
+  const col = document.querySelector('main > div');
+  if (!col) return;
+  col.classList.add('dn-home');
+  let open = {};
+  try { open = JSON.parse(localStorage.getItem('dn_home_open') || '{}'); } catch {}
+  col.querySelectorAll(':scope > .noor-glass-card').forEach(card => {
+    if (card.querySelector('.dn-go[data-tab]')) { card.classList.add('dn-tiles'); return; }
+    const h = card.querySelector('h3');
+    if (!h) return;
+    const txt = h.textContent;
+    const key = /Upcoming/.test(txt) ? 'up' : /Checklist/.test(txt) ? 'chk' : /Prayer Times/.test(txt) ? 'pt' : null;
+    if (!key) return;
+    card.classList.add('dn-acc');
+    card.dataset.acc = key;
+    const isOpen = open[key] === undefined ? key === 'pt' : open[key];
+    card.classList.toggle('dn-closed', !isOpen);
+  });
+}
+
+document.addEventListener('click', (e) => {
+  const hd = e.target.closest && e.target.closest('.dn-acc > :first-child');
+  if (!hd) return;
+  const card = hd.parentElement;
+  card.classList.toggle('dn-closed');
+  let open = {};
+  try { open = JSON.parse(localStorage.getItem('dn_home_open') || '{}'); } catch {}
+  open[card.dataset.acc] = !card.classList.contains('dn-closed');
+  try { localStorage.setItem('dn_home_open', JSON.stringify(open)); } catch {}
+});
+
+function dnShowWelcome() {
+  try {
+    if (!state.isAuthenticated || !state.settings) return;
+    document.getElementById('dn-welcome')?.remove();
+    const now = new Date();
+    state.now = now;
+    const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
+    const ag = P.dnAgenda(state.settings, sch, now, t);
+    const html = dnNextCard({ schedule: sch, agenda: ag });
+    if (!html) return;
+    const d = document.createElement('div');
+    d.id = 'dn-welcome';
+    d.innerHTML = html + '<button id="dn-welcome-x" aria-label="Close">&times;</button><div id="dn-welcome-bar"></div>';
+    document.body.appendChild(d);
+    const close = () => { clearTimeout(tm); d.remove(); };
+    const tm = setTimeout(close, 5000);
+    d.addEventListener('click', (ev) => { if (ev.target.closest('button')) setTimeout(close, 0); });
+  } catch {}
+}
+
+let dnWasAuth = false, dnSkipFirst = false;
+try { dnSkipFirst = !!localStorage.getItem('dn_session'); } catch {}
+setTimeout(() => { dnSkipFirst = false; }, 12000);
+const _dnRenderC = render;
+render = function () {
+  _dnRenderC();
+  try { dnHomeCompact(); } catch {}
+  try {
+    if (state.isAuthenticated && !dnWasAuth) {
+      dnWasAuth = true;
+      if (dnSkipFirst) dnSkipFirst = false; else setTimeout(dnShowWelcome, 400);
+    } else if (!state.isAuthenticated) {
+      dnWasAuth = false;
+      document.getElementById('dn-welcome')?.remove();
+    }
+  } catch {}
+};
