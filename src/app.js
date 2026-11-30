@@ -47,7 +47,7 @@ const fmt = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'
 
 export async function initApp() {
   const data = await getStoredData();
-  state.profiles = applyOverrides(data.profiles);
+  state.profiles = dnMergeCache(applyOverrides(data.profiles));
   state.settings = data.settings;
   const clients = state.profiles.filter(p => p.role === 'client');
   state.clientTab = clients.length > 0 ? 'login' : 'register';
@@ -747,7 +747,7 @@ async function dnCloudSync(manual) {
       if (res.ok) dnLastHash = hash; else dnSyncFailUntil = Date.now() + 60000;
     }
     const plist = JSON.stringify((state.profiles || []).map(p => [p.id, p.name, p.email, p.role]));
-    if (res.ok && (manual || plist !== dnLastProf)) {
+    if (false && res.ok && (manual || plist !== dnLastProf)) {
       const pr = await cloudPutProfiles((state.profiles || []).map(p => ({ id: p.id, name: p.name, email: p.email, role: p.role })));
       if (pr.ok) dnLastProf = plist; else { dnSyncFailUntil = Date.now() + 60000; res = pr; }
     }
@@ -1077,7 +1077,10 @@ document.addEventListener('submit', async (e) => {
   if (email === String(SUPER_ADMIN_EMAIL).toLowerCase()) return dnRegErr(form, 'This email is reserved.');
   if (dnNameEmailTaken(name, email, null)) return dnRegErr(form, 'This email or name is already registered. Each email and name can be used only once.');
   dnRegErr(form, 'Checking...');
-  try { if (navigator.onLine && await cloudProfileExists(email, name)) return dnRegErr(form, 'This email or name is already registered. Each email and name can be used only once.'); } catch {}
+  if (!navigator.onLine) return dnRegErr(form, 'Internet is required to create an account. Register once online, then the app works offline.');
+  const ex = await dnCloudExists(email, name);
+  if (ex === null) return dnRegErr(form, 'Could not reach the online database. Check your internet and try again.');
+  if (ex) return dnRegErr(form, 'This email or name is already registered. Each email and name can be used only once.');
   const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
   dnPending = { name, email, pin, hash: await dnSha(code + '|' + email), exp: Date.now() + 600000, tries: 0 };
   dnRegErr(form, '');
@@ -1111,6 +1114,8 @@ function dnShowVerify(code) {
     const p = dnPending; dnPending = null;
     if (dnNameEmailTaken(p.name, p.email, null)) { d.remove(); return; }
     const np = await registerClientProfile({ name: p.name, email: p.email, pin: p.pin }, state.settings);
+    const rc = await dnCloudPush(np);
+    if (!rc.ok) { try { await deleteProfileLocal(np.id); } catch (e1) {} err(rc.status === 409 ? 'This email is already registered.' : rc.status === 0 ? 'No internet. Connect and register again.' : 'Online database is not ready (' + rc.status + '). Contact the administrator.'); return; }
     state.profiles.push(np);
     dnMarkUsed(p.email, p.name);
     state.activeUser = np; state.isAuthenticated = true; state.dashTab = 'home'; state.errorMsg = '';
@@ -1886,9 +1891,11 @@ function dnCmOpen(id) {
     }[act];
     if (!await UI.confirmCard({ title: cfg[0], message: cfg[1], confirmText: cfg[2], danger: cfg[3] })) return;
     if (act === 'delete') {
+      if (!navigator.onLine) { UI.toast('Connect to the internet to delete a client.'); return; }
       if (!await UI.confirmCard({ title: 'Last warning', message: 'Permanently delete ' + nm + ' (' + p.email + ')? There is no way to recover it.', confirmText: 'Yes, delete', danger: true })) return;
       try {
-        await deleteProfileLocal(p.id);
+        try { await deleteProfileLocal(p.id); } catch (e0) {}
+        await dnCloudDelete(p);
         state.profiles = state.profiles.filter(x => x.id !== p.id);
         const o = dnOverrides(); delete o[p.id];
         try { localStorage.setItem('dn_profile_overrides', JSON.stringify(o)); } catch {}
@@ -1899,6 +1906,7 @@ function dnCmOpen(id) {
     const ns = act === 'activate' ? 'active' : act === 'suspend' ? 'suspended' : 'archived';
     p.status = ns; p.statusAt = Date.now();
     dnSetOverride(p.id, { status: ns, statusAt: p.statusAt });
+    dnCloudStatus(p, ns);
     d.remove(); dnCmMount();
     UI.toast(act === 'activate' ? 'Account activated' : act === 'suspend' ? 'Account suspended' : 'Account archived');
   });
@@ -1948,3 +1956,262 @@ render = function () {
   _dnRenderM();
   try { dnCmMount(); } catch {}
 };
+
+/* dn-cloud-clients: online registration, cloud client list, offline recognition, settings dropdowns */
+(function () {
+  if (document.getElementById('dn-cc-css')) return;
+  const s = document.createElement('style');
+  s.id = 'dn-cc-css';
+  s.textContent =
+    '.dn-sacc{padding:.7rem .9rem!important}' +
+    '.dn-sh{width:100%;display:flex;align-items:center;gap:.7rem;background:none;border:0;color:inherit;cursor:pointer;text-align:left;padding:.3rem 0}' +
+    '.dn-sh-i{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;background:linear-gradient(145deg,var(--red),#2a0a12)}' +
+    '.dn-sacc.admin-glass-card .dn-sh-i,#dn-cm .dn-sh-i{background:linear-gradient(145deg,#d4af37,#5a3f0b)}' +
+    '.dn-sh-t{flex:1;font-size:.92rem;font-weight:900}.dn-sh-a{display:inline-flex;transition:transform .25s}.dn-sopen .dn-sh-a{transform:rotate(90deg)}' +
+    '.dn-sacc:not(.dn-sopen)>.dn-sbody{display:none}.dn-sopen>.dn-sbody{margin-top:.8rem}' +
+    '.dn-srcb{font-size:.58rem;font-weight:800;padding:.14rem .5rem;border-radius:2rem;border:1px solid currentColor;white-space:nowrap}';
+  document.head.appendChild(s);
+})();
+
+function dnJ(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function dnW(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function dnDevice() { return ((navigator.userAgent.match(/\(([^)]+)\)/) || [])[1] || 'Unknown device').slice(0, 60); }
+
+function dnMergeCache(list) {
+  const cc = dnJ('dn_cc', {}), o = dnJ('dn_profile_overrides', {}), have = {};
+  (list || []).forEach(p => { have[String(p.email).toLowerCase()] = p; });
+  Object.keys(cc).forEach(e => {
+    const x = cc[e]; let p = have[e];
+    if (!p) { p = { id: x.id, name: x.name, email: e, role: 'client' }; if (o[p.id]) Object.assign(p, o[p.id]); list.push(p); }
+    p.status = x.status; p.statusAt = x.statusAt; p.source = x.source; p.device = x.device;
+  });
+  return list;
+}
+
+async function dnRest(path, opt) {
+  const c = cloudCfg();
+  const h = Object.assign({ apikey: c.key, 'Content-Type': 'application/json' }, (opt && opt.headers) || {});
+  if (/^eyJ/.test(c.key)) h.Authorization = 'Bearer ' + c.key;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(c.url.replace(/\/+$/, '') + '/rest/v1/' + path, Object.assign({}, opt || {}, { headers: h, signal: ctl.signal }));
+    const tx = await r.text(); let b = null;
+    try { b = tx ? JSON.parse(tx) : null; } catch (e) { b = tx; }
+    return { ok: r.ok, status: r.status, body: b };
+  } catch (e) { return { ok: false, status: 0, body: null }; } finally { clearTimeout(to); }
+}
+
+async function dnCloudExists(email, name) {
+  const e = encodeURIComponent('"' + String(email).replace(/"/g, '') + '"');
+  const n = encodeURIComponent('"' + String(name).replace(/["%_*,()]/g, '') + '"');
+  const r = await dnRest('dn_profiles?select=id&or=(email.eq.' + e + ',name.ilike.' + n + ')&limit=1');
+  if (!r.ok) return null;
+  return Array.isArray(r.body) && r.body.length > 0;
+}
+
+async function dnRowOf(p, source) {
+  const e = String(p.email).toLowerCase();
+  const st = (p.status === 'suspended' || p.status === 'archived') ? p.status : 'active';
+  return { id: p.id, name: p.name, email: e, role: 'client', pin_hash: p.pin ? await dnSha('dn1|' + e + '|' + p.pin) : null, status: st,
+    status_at: p.statusAt ? new Date(p.statusAt).toISOString() : null, source: source, device: dnDevice(), registered_at: new Date(p.createdAt || Date.now()).toISOString() };
+}
+function dnCacheOf(row) {
+  return { id: row.id, name: row.name, email: row.email, pinHash: row.pin_hash || null, status: row.status || 'active', statusAt: row.status_at ? Date.parse(row.status_at) : null, source: row.source || null, createdAt: row.registered_at, device: row.device || '' };
+}
+
+async function dnCloudPush(p) {
+  const row = await dnRowOf(p, 'online');
+  const r = await dnRest('dn_profiles', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify([row]) });
+  if (r.ok) { const cc = dnJ('dn_cc', {}); cc[row.email] = dnCacheOf(row); dnW('dn_cc', cc); p.source = 'online'; }
+  return { ok: r.ok, status: r.status };
+}
+async function dnCloudStatus(p, ns) {
+  const e = String(p.email).toLowerCase(), at = new Date().toISOString();
+  const r = await dnRest('dn_profiles?email=eq.' + encodeURIComponent(e), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: ns, status_at: at }) });
+  if (r.ok) { const cc = dnJ('dn_cc', {}); if (cc[e]) { cc[e].status = ns; cc[e].statusAt = Date.parse(at); dnW('dn_cc', cc); } }
+  else { const pd = dnJ('dn_pstat', {}); pd[e] = { s: ns, at: at }; dnW('dn_pstat', pd); UI.toast('Saved here. It reaches the client phone when you are online.'); }
+}
+async function dnCloudDelete(p) {
+  const e = String(p.email).toLowerCase();
+  const r = await dnRest('dn_profiles?email=eq.' + encodeURIComponent(e), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  if (r.ok) { const cc = dnJ('dn_cc', {}); delete cc[e]; dnW('dn_cc', cc); } else UI.toast('Could not delete online. Try again with internet.');
+}
+
+const dnSetOvRaw = dnSetOverride;
+dnSetOverride = function (id, patch) {
+  dnSetOvRaw(id, patch);
+  try {
+    if (patch && (patch.pin || patch.name || patch.email)) {
+      const p = (state.profiles || []).find(x => x.id === id);
+      if (p) { const d = dnJ('dn_dirty', {}); d[String(p.email).toLowerCase()] = 1; dnW('dn_dirty', d); }
+    }
+  } catch (e) {}
+};
+
+let dnPSBusy = false;
+async function dnSyncProfiles() {
+  if (dnPSBusy || !state.settings || !navigator.onLine) return;
+  dnPSBusy = true;
+  try {
+    const pend = dnJ('dn_pstat', {});
+    for (const e of Object.keys(pend)) {
+      const u = await dnRest('dn_profiles?email=eq.' + encodeURIComponent(e), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: pend[e].s, status_at: pend[e].at }) });
+      if (u.ok) delete pend[e];
+    }
+    dnW('dn_pstat', pend);
+    const r = await dnRest('dn_profiles?select=*&limit=2000');
+    if (!r.ok || !Array.isArray(r.body)) return;
+    const sa = String(SUPER_ADMIN_EMAIL).toLowerCase();
+    const rows = {};
+    r.body.forEach(x => { const e = String(x.email).toLowerCase(); if (x.role !== 'superadmin' && e !== sa) rows[e] = x; });
+    const prev = dnJ('dn_cc', {}), dirty = dnJ('dn_dirty', {}), next = {};
+    let changed = false;
+    const local = (state.profiles || []).filter(p => p.role !== 'superadmin' && String(p.email).toLowerCase() !== sa);
+    const by = {}; local.forEach(p => { by[String(p.email).toLowerCase()] = p; });
+    for (const e of Object.keys(rows)) {
+      const x = rows[e]; let p = by[e];
+      next[e] = dnCacheOf(x);
+      if (!p) { p = { id: x.id, name: x.name, email: e, role: 'client' }; state.profiles.push(p); changed = true; }
+      if (!dirty[e] && x.name && p.name !== x.name) { p.name = x.name; changed = true; }
+      if (p.status !== next[e].status) { p.status = next[e].status; p.statusAt = next[e].statusAt; changed = true; }
+      p.source = next[e].source; p.device = next[e].device;
+      if (!p.createdAt && next[e].createdAt) p.createdAt = Date.parse(next[e].createdAt) || undefined;
+      if (dirty[e] || (!x.pin_hash && p.pin)) {
+        const body = { name: p.name, updated_at: new Date().toISOString() };
+        if (p.pin) body.pin_hash = await dnSha('dn1|' + e + '|' + p.pin);
+        const u = await dnRest('dn_profiles?email=eq.' + encodeURIComponent(e), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+        if (u.ok) { if (body.pin_hash) next[e].pinHash = body.pin_hash; next[e].name = p.name; delete dirty[e]; }
+      }
+    }
+    const safe = Object.keys(rows).length > 0;
+    for (const p of local) {
+      const e = String(p.email).toLowerCase();
+      if (rows[e]) continue;
+      if (prev[e]) {
+        if (!safe) continue;
+        try { await deleteProfileLocal(p.id); } catch (e2) {}
+        state.profiles = state.profiles.filter(z => z !== p); changed = true; continue;
+      }
+      if (!p.pin) continue;
+      const row = await dnRowOf(p, 'offline');
+      const u = await dnRest('dn_profiles?on_conflict=email', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify([row]) });
+      if (u.ok) { next[e] = dnCacheOf(row); p.source = 'offline'; changed = true; }
+    }
+    dnW('dn_cc', next); dnW('dn_dirty', dirty);
+    if (changed) {
+      if (!state.isAuthenticated && !(document.getElementById('reg-name') || {}).value && state.profiles.some(p => p.role !== 'superadmin')) state.clientTab = 'login';
+      if (!document.getElementById('dn-overlay') && !document.getElementById('dn-cm-sheet') && !document.getElementById('dn-verify')) render();
+    }
+  } catch (e) {} finally { dnPSBusy = false; }
+}
+setTimeout(dnSyncProfiles, 2500);
+setInterval(dnSyncProfiles, 15000);
+window.addEventListener('online', () => { dnSyncProfiles(); if (!state.isAuthenticated) render(); });
+window.addEventListener('offline', () => { if (!state.isAuthenticated) render(); });
+
+/* ---- login by email, cloud PIN check (works offline from the saved copy) ---- */
+window.addEventListener('submit', async (e) => {
+  const form = e.target;
+  if (!form || form.id !== 'client-login-form') return;
+  const ei = document.getElementById('dn-login-email'), sel = document.getElementById('client-prof-select');
+  if (!ei || !sel) return;
+  const em = ei.value.trim().toLowerCase();
+  const p = (state.profiles || []).find(x => x.role !== 'superadmin' && String(x.email).toLowerCase() === em);
+  const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (!p) { stop(); state.errorMsg = 'No account found for this email. Connect to the internet once and try again.'; render(); return; }
+  sel.value = p.id;
+  try { localStorage.setItem('dn_lastEmail', em); } catch (e3) {}
+  const cc = dnJ('dn_cc', {})[em];
+  if (!cc) return;
+  stop();
+  const pin = (document.getElementById('client-login-pin').value || '').trim();
+  const st = (p.status === 'suspended' || p.status === 'archived') ? p.status : 'active';
+  if (st !== 'active') { state.errorMsg = 'This account is ' + st + '. Please contact the administrator.'; render(); return; }
+  const dirty = dnJ('dn_dirty', {})[em];
+  const ok = (cc.pinHash && (await dnSha('dn1|' + em + '|' + pin)) === cc.pinHash) || ((dirty || !cc.pinHash) && p.pin === pin);
+  if (!ok) { state.errorMsg = cc.pinHash || p.pin ? 'Invalid 4-digit Client PIN.' : 'No PIN is set for this account. Ask the administrator to reset it.'; render(); return; }
+  if (p.pin !== pin) { p.pin = pin; dnSetOvRaw(p.id, { pin: pin }); }
+  state.activeUser = p; state.isAuthenticated = true; state.errorMsg = ''; render();
+}, true);
+
+function dnLoginSel() {
+  const i = document.getElementById('dn-login-email'), sel = document.getElementById('client-prof-select');
+  if (!i || !sel) return;
+  const p = (state.profiles || []).find(x => x.role !== 'superadmin' && String(x.email).toLowerCase() === i.value.trim().toLowerCase());
+  if (p) sel.value = p.id;
+}
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'dn-login-email') dnLoginSel(); });
+
+function dnLoginTweaks() {
+  if (state.isAuthenticated) return;
+  const rf = document.getElementById('client-reg-form');
+  if (rf && !navigator.onLine && !document.getElementById('dn-offnote')) rf.insertAdjacentHTML('afterbegin', '<div id="dn-offnote" style="padding:.6rem .8rem;border-radius:.9rem;background:rgba(255,23,68,.15);border:1px solid var(--red);font-size:.72rem;line-height:1.5;">Internet is required to create an account. After you register once, the app works offline.</div>');
+  const sel = document.getElementById('client-prof-select');
+  if (sel && !document.getElementById('dn-login-email')) {
+    const last = (function () { try { return localStorage.getItem('dn_lastEmail') || ''; } catch (e) { return ''; } })();
+    sel.parentElement.style.display = 'none';
+    sel.parentElement.insertAdjacentHTML('beforebegin', '<div><label style="font-size:0.72rem;color:var(--silver);display:block;margin-bottom:0.3rem;">Email</label><input id="dn-login-email" type="email" autocomplete="username" class="glass-input" placeholder="Your email" value="' + dnEsc(last) + '"></div>');
+    dnLoginSel();
+  }
+}
+
+/* ---- admin client list: offline / online recognition ---- */
+dnCmListHtml = function () {
+  const q = dnCmQ.trim().toLowerCase(), all = dnCmClients();
+  const l = all.filter(p => (dnCmF === 'all' || dnStOf(p) === dnCmF) && (!q || (p.name + ' ' + p.email).toLowerCase().includes(q))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const off = all.filter(p => p.source === 'offline').length;
+  const note = '<div style="font-size:.68rem;opacity:.7;margin-bottom:.5rem;line-height:1.5;">' + off + ' registered offline (tagged Offline). A client appears here after opening the updated app online once.</div>';
+  if (!l.length) return note + '<div style="font-size:.78rem;opacity:.7;padding:.6rem 0;text-align:center;">' + (all.length ? 'No clients match.' : 'No clients yet.') + '</div>';
+  const sb = (p) => p.source === 'offline' ? ['Offline', '#f59e0b'] : p.source === 'online' ? ['Online', '#2e7cf6'] : ['Earlier', '#8b93a7'];
+  return note + l.map(p => {
+    const st = DN_ST[dnStOf(p)], sc = sb(p);
+    return '<button class="dn-cm-row" data-cm-open="' + dnEsc(p.id) + '"><span class="dn-cm-av">' + dnEsc(String(p.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
+      '<span class="dn-cm-t"><b>' + dnEsc(p.name) + '</b><span>' + dnEsc(p.email) + '</span></span>' +
+      '<span style="display:flex;flex-direction:column;gap:.25rem;align-items:flex-end;"><span class="dn-cm-bd" style="color:' + st[1] + '">' + st[0] + '</span><span class="dn-srcb" style="color:' + sc[1] + '">' + sc[0] + '</span></span>' + ico('chevR', 16) + '</button>';
+  }).join('');
+};
+const _dnCmOpen0 = dnCmOpen;
+dnCmOpen = function (id) {
+  _dnCmOpen0(id);
+  try {
+    const p = (state.profiles || []).find(x => x.id === id), sh = document.getElementById('dn-cm-sheet');
+    if (!p || !sh) return;
+    const pb = sh.querySelector('[data-cm-pin]'), row = pb && pb.closest('.dn-cm-kv');
+    if (!row) return;
+    const src = p.source === 'offline' ? 'Registered offline' : p.source === 'online' ? 'Registered online' : 'Registered earlier';
+    row.insertAdjacentHTML('beforebegin', '<div class="dn-cm-kv"><span>Source</span><span>' + src + '</span></div>' + (p.device ? '<div class="dn-cm-kv"><span>Device</span><span>' + dnEsc(p.device) + '</span></div>' : ''));
+    if (!p.pin) row.innerHTML = '<span>PIN</span><span>Hidden. Use Reset PIN in Power Settings</span>';
+  } catch (e) {}
+};
+
+/* ---- Settings: every card is a dropdown ---- */
+function dnSettingsAcc() {
+  if (!state.isAuthenticated || state.dashTab !== 'settings') return;
+  const main = document.querySelector('main'); if (!main) return;
+  const open = dnJ('dn_sopen', { 'Client Management': true });
+  main.querySelectorAll('.noor-glass-card,.admin-glass-card').forEach(c => {
+    if (c.parentElement && c.parentElement.closest('.noor-glass-card,.admin-glass-card')) return;
+    if (c.classList.contains('dn-sacc') || c.querySelector('#logout-btn')) return;
+    if (c.querySelector('.del-profile-btn')) { c.style.display = 'none'; return; }
+    const isCm = c.id === 'dn-cm', h = c.querySelector('h3');
+    const title = isCm ? 'Client Management' : (h ? h.textContent.replace(/\s+/g, ' ').trim() : '');
+    if (!title) return;
+    const svg = isCm ? ico('users', 20) : ((h && h.querySelector('svg')) ? h.querySelector('svg').outerHTML : ico('gear', 20));
+    if (h) h.style.display = 'none';
+    const body = document.createElement('div'); body.className = 'dn-sbody';
+    while (c.firstChild) body.appendChild(c.firstChild);
+    const hd = document.createElement('button'); hd.type = 'button'; hd.className = 'dn-sh'; hd.dataset.sk = title;
+    hd.innerHTML = '<span class="dn-sh-i">' + svg + '</span><span class="dn-sh-t">' + dnEsc(title) + '</span><span class="dn-sh-a">' + ico('chevR', 18) + '</span>';
+    c.appendChild(hd); c.appendChild(body);
+    c.classList.add('dn-sacc'); c.classList.toggle('dn-sopen', !!open[title]);
+  });
+}
+document.addEventListener('click', (e) => {
+  const hd = e.target.closest && e.target.closest('.dn-sh'); if (!hd) return;
+  const c = hd.parentElement; c.classList.toggle('dn-sopen');
+  const o = dnJ('dn_sopen', { 'Client Management': true }); o[hd.dataset.sk] = c.classList.contains('dn-sopen'); dnW('dn_sopen', o);
+});
+const _dnCmMount0 = dnCmMount;
+dnCmMount = function () { _dnCmMount0(); try { dnSettingsAcc(); } catch (e) {} };
+const _dnRenderCC = render;
+render = function () { _dnRenderCC(); try { dnSettingsAcc(); } catch (e) {} try { dnLoginTweaks(); } catch (e) {} };
