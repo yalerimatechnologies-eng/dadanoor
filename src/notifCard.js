@@ -30,13 +30,13 @@ window.__dnCard = async function (title, body, kind) {
       const o = c.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, col + 'aa'); o.addColorStop(1, col + '00');
       c.fillStyle = o; c.fillRect(0, 0, W, H);
     });
-    c.save(); rr(c, 28, 28, W - 56, H - 56, 44); c.clip();
+    c.save(); rr(c, 28, 28, W - 56, H - 56, 96); c.clip();
     const gl = c.createLinearGradient(0, 28, 0, H - 28); gl.addColorStop(0, 'rgba(255,255,255,.22)'); gl.addColorStop(1, 'rgba(255,255,255,.06)');
     c.fillStyle = gl; c.fillRect(0, 0, W, H);
     const sh = c.createLinearGradient(0, 28, W, 200); sh.addColorStop(0, 'rgba(255,255,255,.25)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = sh; c.fillRect(28, 28, W - 56, 150);
     c.restore();
-    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2.5; rr(c, 28, 28, W - 56, H - 56, 44); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2.5; rr(c, 28, 28, W - 56, H - 56, 96); c.stroke();
     const im = await loadLogo();
     if (im) { c.save(); c.beginPath(); c.arc(112, 112, 42, 0, 7); c.clip(); c.drawImage(im, 70, 70, 84, 84); c.restore(); c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 3; c.beginPath(); c.arc(112, 112, 42, 0, 7); c.stroke(); }
     const x0 = im ? 176 : 76;
