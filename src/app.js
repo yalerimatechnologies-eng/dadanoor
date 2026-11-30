@@ -1777,3 +1777,174 @@ document.addEventListener('click', async (e) => {
   if (q('#dn-nb-stop')) { stopAdhanPlayback(); state.liveAdhanPlaying = null; state.activeAlertBanner = null; render(); return; }
   if (q('#dn-nb-ka')) { dnKAset(!(dnKAon() && dnKA && !dnKA.paused)); return; }
 });
+
+/* dn-client-mgmt: Super Administrator client management (view, suspend, archive, activate, delete) */
+(function () {
+  if (document.getElementById('dn-cm-css')) return;
+  const s = document.createElement('style');
+  s.id = 'dn-cm-css';
+  s.textContent =
+    '.dn-cm-h{display:flex;align-items:center;gap:.7rem}' +
+    '.dn-cm-ic{width:44px;height:44px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(145deg,#d4af37,#5a3f0b);box-shadow:0 0 18px rgba(212,175,55,.45)}' +
+    '.dn-cm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin:.85rem 0}' +
+    '.dn-cm-stat{padding:.55rem .2rem;border-radius:.95rem;text-align:center;background:rgba(128,128,128,.14);font-size:.62rem}' +
+    '.dn-cm-stat b{display:block;font-size:1.15rem;margin-bottom:.05rem}' +
+    '.dn-cm-s{width:100%;padding:.7rem .9rem;border-radius:.9rem;border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.12);color:inherit;font-size:.84rem;outline:none;margin-bottom:.5rem}' +
+    '.dn-cm-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem;margin-bottom:.7rem}' +
+    '.dn-cm-chip{padding:.5rem .1rem;border-radius:.8rem;border:1px solid rgba(128,128,128,.4);background:rgba(128,128,128,.1);color:inherit;font-weight:800;font-size:.68rem;cursor:pointer}' +
+    '.dn-cm-chip.on{background:var(--red);border-color:transparent;color:#fff}' +
+    '.dn-cm-row{display:flex;align-items:center;gap:.7rem;width:100%;padding:.65rem .75rem;border-radius:1.1rem;border:1px solid rgba(128,128,128,.3);background:rgba(128,128,128,.1);color:inherit;cursor:pointer;text-align:left;margin-bottom:.45rem}' +
+    '.dn-cm-av{width:42px;height:42px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.05rem;color:#fff;background:linear-gradient(145deg,var(--red),#2a0a12);border:2px solid rgba(255,255,255,.35)}' +
+    '.dn-cm-t{flex:1;min-width:0}.dn-cm-t b{display:block;font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dn-cm-t span{display:block;font-size:.68rem;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.dn-cm-bd{font-size:.6rem;font-weight:800;padding:.18rem .55rem;border-radius:2rem;border:1px solid currentColor;white-space:nowrap}' +
+    '.dn-cm-kv{display:flex;justify-content:space-between;gap:.8rem;padding:.55rem 0;border-bottom:1px solid var(--m-line);font-size:.8rem;text-align:left}.dn-cm-kv span:first-child{color:var(--m-sub)}.dn-cm-kv span:last-child{font-weight:800;text-align:right;word-break:break-all}' +
+    '.dn-cm-act{width:100%;padding:.8rem;border:0;border-radius:.95rem;color:#fff;font-weight:800;font-size:.86rem;cursor:pointer;margin-top:.5rem}';
+  document.head.appendChild(s);
+})();
+
+const DN_ST = { active: ['Active', '#1fb868'], suspended: ['Suspended', '#f59e0b'], archived: ['Archived', '#8b93a7'] };
+const dnStOf = (p) => (p.status === 'suspended' || p.status === 'archived') ? p.status : 'active';
+let dnCmF = 'all', dnCmQ = '';
+
+function dnCmClients() {
+  const sa = String(SUPER_ADMIN_EMAIL).toLowerCase();
+  return (state.profiles || []).filter(p => p.role !== 'superadmin' && String(p.email).toLowerCase() !== sa);
+}
+function dnCmStatsHtml() {
+  const l = dnCmClients(), n = (s) => l.filter(p => dnStOf(p) === s).length;
+  const c = (v, k, col) => '<div class="dn-cm-stat"><b style="color:' + col + '">' + v + '</b>' + k + '</div>';
+  return c(l.length, 'Total', 'inherit') + c(n('active'), 'Active', '#1fb868') + c(n('suspended'), 'Suspended', '#f59e0b') + c(n('archived'), 'Archived', '#8b93a7');
+}
+function dnCmListHtml() {
+  const q = dnCmQ.trim().toLowerCase();
+  const l = dnCmClients().filter(p => (dnCmF === 'all' || dnStOf(p) === dnCmF) && (!q || (p.name + ' ' + p.email).toLowerCase().includes(q)))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  if (!l.length) return '<div style="font-size:.78rem;opacity:.7;padding:.6rem 0;text-align:center;">' + (dnCmClients().length ? 'No clients match.' : 'No clients registered yet.') + '</div>';
+  return l.map(p => {
+    const st = DN_ST[dnStOf(p)];
+    return '<button class="dn-cm-row" data-cm-open="' + dnEsc(p.id) + '"><span class="dn-cm-av">' + dnEsc(String(p.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
+      '<span class="dn-cm-t"><b>' + dnEsc(p.name) + '</b><span>' + dnEsc(p.email) + '</span></span>' +
+      '<span class="dn-cm-bd" style="color:' + st[1] + '">' + st[0] + '</span>' + ico('chevR', 16) + '</button>';
+  }).join('');
+}
+function dnCmMount() {
+  document.getElementById('dn-cm')?.remove();
+  if (!state.isAuthenticated || !state.activeUser || state.activeUser.role !== 'superadmin' || state.dashTab !== 'settings') return;
+  const main = document.querySelector('main'); if (!main) return;
+  const chip = (k, l) => '<button class="dn-cm-chip' + (dnCmF === k ? ' on' : '') + '" data-cm-f="' + k + '">' + l + '</button>';
+  const el = document.createElement('div');
+  el.id = 'dn-cm'; el.className = 'noor-glass-card';
+  el.style.marginBottom = '1.1rem';
+  el.innerHTML = '<div class="dn-cm-h"><span class="dn-cm-ic">' + ico('users', 22) + '</span><div><div style="font-size:1rem;font-weight:900;">Client Management</div><div style="font-size:.7rem;opacity:.65;">Tap a client to view details and manage the account</div></div></div>' +
+    '<div class="dn-cm-stats" id="dn-cm-stats">' + dnCmStatsHtml() + '</div>' +
+    '<input class="dn-cm-s" id="dn-cm-q" placeholder="Search name or email" value="' + dnEsc(dnCmQ) + '">' +
+    '<div class="dn-cm-chips">' + chip('all', 'All') + chip('active', 'Active') + chip('suspended', 'Suspended') + chip('archived', 'Archived') + '</div>' +
+    '<div id="dn-cm-list">' + dnCmListHtml() + '</div>';
+  main.insertBefore(el, main.children[1] || null);
+}
+
+function dnCmOpen(id) {
+  const p = (state.profiles || []).find(x => x.id === id); if (!p) return;
+  document.getElementById('dn-cm-sheet')?.remove();
+  const st = dnStOf(p), sv = DN_ST[st];
+  const when = (v) => v ? new Date(v).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+  const reg = when(p.createdAt || p.created || p.registeredAt || p.at);
+  const kv = (k, v) => '<div class="dn-cm-kv"><span>' + k + '</span><span>' + v + '</span></div>';
+  const d = document.createElement('div');
+  d.id = 'dn-cm-sheet'; d.className = 'dn-modal'; d.style.zIndex = '100001';
+  d.innerHTML = '<div class="dn-modal-card" style="max-width:400px;">' +
+    '<div class="dn-cm-av" style="width:68px;height:68px;font-size:1.7rem;margin:0 auto .6rem;">' + dnEsc(String(p.name || '?').trim().charAt(0).toUpperCase()) + '</div>' +
+    '<div class="dn-mt">' + dnEsc(p.name) + '</div>' +
+    '<span class="dn-cm-bd" style="color:' + sv[1] + '">' + sv[0] + '</span>' +
+    '<div style="margin-top:.8rem;">' + kv('Email', dnEsc(p.email)) + kv('Role', 'Client') +
+    kv('Status', sv[0] + (p.statusAt ? ' since ' + dnEsc(when(p.statusAt)) : '')) +
+    (reg ? kv('Registered', dnEsc(reg)) : '') +
+    kv('Client ID', dnEsc(String(p.id).slice(-8))) +
+    '<div class="dn-cm-kv"><span>PIN</span><span><span id="dn-cm-pin">&bull;&bull;&bull;&bull;</span> <button data-cm-pin style="background:none;border:0;color:var(--red);font-weight:800;cursor:pointer;font-size:.75rem;">Show</button></span></div></div>' +
+    (st !== 'active' ? '<button class="dn-cm-act" data-cm-act="activate" style="background:linear-gradient(135deg,#1fb868,#0d6b3a);">Activate account</button>' : '') +
+    (st === 'active' ? '<button class="dn-cm-act" data-cm-act="suspend" style="background:linear-gradient(135deg,#f59e0b,#a8610a);">Suspend account</button>' : '') +
+    (st !== 'archived' ? '<button class="dn-cm-act" data-cm-act="archive" style="background:linear-gradient(135deg,#8b93a7,#4b5163);">Archive account</button>' : '') +
+    '<button class="dn-cm-act" data-cm-act="delete" style="background:linear-gradient(135deg,#e11d48,#7f1030);">Delete permanently</button>' +
+    '<button class="dn-b ghost" data-cm-close style="width:100%;margin-top:.7rem;">Close</button></div>';
+  document.body.appendChild(d);
+  let shown = false;
+  d.addEventListener('click', async (ev) => {
+    if (ev.target === d || ev.target.closest('[data-cm-close]')) { d.remove(); return; }
+    if (ev.target.closest('[data-cm-pin]')) {
+      shown = !shown;
+      d.querySelector('#dn-cm-pin').textContent = shown ? String(p.pin) : '\u2022\u2022\u2022\u2022';
+      ev.target.closest('[data-cm-pin]').textContent = shown ? 'Hide' : 'Show';
+      return;
+    }
+    const b = ev.target.closest('[data-cm-act]'); if (!b) return;
+    const act = b.dataset.cmAct, nm = p.name;
+    const cfg = {
+      activate: ['Activate this account?', nm + ' will be able to log in again.', 'Activate', false],
+      suspend: ['Suspend this account?', nm + ' will not be able to log in until you activate the account again.', 'Suspend', false],
+      archive: ['Archive this account?', nm + ' will be hidden from active use and cannot log in. You can activate it later.', 'Archive', false],
+      delete: ['Delete this account?', 'The profile of ' + nm + ' will be removed from this device. This cannot be undone. Consider Archive instead.', 'Continue', true]
+    }[act];
+    if (!await UI.confirmCard({ title: cfg[0], message: cfg[1], confirmText: cfg[2], danger: cfg[3] })) return;
+    if (act === 'delete') {
+      if (!await UI.confirmCard({ title: 'Last warning', message: 'Permanently delete ' + nm + ' (' + p.email + ')? There is no way to recover it.', confirmText: 'Yes, delete', danger: true })) return;
+      try {
+        await deleteProfileLocal(p.id);
+        state.profiles = state.profiles.filter(x => x.id !== p.id);
+        const o = dnOverrides(); delete o[p.id];
+        try { localStorage.setItem('dn_profile_overrides', JSON.stringify(o)); } catch {}
+        d.remove(); dnCmMount(); UI.toast('Client deleted');
+      } catch (err) { UI.toast('Could not delete the client'); }
+      return;
+    }
+    const ns = act === 'activate' ? 'active' : act === 'suspend' ? 'suspended' : 'archived';
+    p.status = ns; p.statusAt = Date.now();
+    dnSetOverride(p.id, { status: ns, statusAt: p.statusAt });
+    d.remove(); dnCmMount();
+    UI.toast(act === 'activate' ? 'Account activated' : act === 'suspend' ? 'Account suspended' : 'Account archived');
+  });
+}
+
+document.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  const f = q('[data-cm-f]');
+  if (f) { dnCmF = f.dataset.cmF; dnCmMount(); return; }
+  const o = q('[data-cm-open]');
+  if (o) { dnCmOpen(o.dataset.cmOpen); }
+});
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'dn-cm-q') {
+    dnCmQ = e.target.value;
+    const l = document.getElementById('dn-cm-list'); if (l) l.innerHTML = dnCmListHtml();
+  }
+});
+
+/* blocked accounts cannot log in */
+document.addEventListener('submit', (e) => {
+  const form = e.target;
+  if (!form || form.id !== 'client-login-form') return;
+  const sel = document.getElementById('client-prof-select');
+  const p = sel && (state.profiles || []).find(x => x.id === sel.value);
+  if (p && dnStOf(p) !== 'active') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    state.errorMsg = 'This account is ' + dnStOf(p) + '. Please contact the administrator.';
+    render();
+  }
+}, true);
+
+const _dnRenderM = render;
+render = function () {
+  try {
+    if (state.isAuthenticated && state.activeUser && state.activeUser.role !== 'superadmin') {
+      const me = (state.profiles || []).find(x => x.id === state.activeUser.id);
+      const st = me ? dnStOf(me) : 'deleted';
+      if (st !== 'active') {
+        try { stopAdhanPlayback(); } catch {}
+        state.isAuthenticated = false; state.activeUser = null;
+        state.errorMsg = st === 'deleted' ? 'This account no longer exists.' : 'This account is ' + st + '. Please contact the administrator.';
+        try { localStorage.removeItem('dn_session'); } catch {}
+      }
+    }
+  } catch {}
+  _dnRenderM();
+  try { dnCmMount(); } catch {}
+};
