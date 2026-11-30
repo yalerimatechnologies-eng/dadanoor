@@ -61,9 +61,46 @@ export function renderCompass(c) {
     '<div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">Heading</div><div id="cp-heading" style="font-weight:900;">--</div></div>' +
     '<div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">To Kaaba</div><div style="font-weight:900;">' + d.toLocaleString() + ' km</div></div></div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;"><button id="cp-start" style="' + BT + '">Start Compass</button><button id="cp-locate" style="' + BG + '">Detect location</button></div>' +
-    '<div style="margin-top:.8rem;text-align:left;"><div style="font-size:.7rem;color:var(--silver);margin-bottom:.3rem;">No compass sensor? Drag to test:</div><input id="cp-manual" type="range" min="0" max="359" value="0" style="width:100%;accent-color:var(--red);"></div>' +
+    offUI() + '<div style="margin-top:.8rem;text-align:left;"><div style="font-size:.7rem;color:var(--silver);margin-bottom:.3rem;">No compass sensor? Drag to test:</div><input id="cp-manual" type="range" min="0" max="359" value="0" style="width:100%;accent-color:var(--red);"></div>' +
     '<div style="font-size:.66rem;color:var(--silver);margin-top:.6rem;">For best accuracy set your location first, keep away from magnets and metal, and sweep the phone in a figure 8 to calibrate.</div></div></div>';
 }
+
+const OFFK = 'dn_cp_off';
+function getOff() { const v = parseFloat(localStorage.getItem(OFFK)); return isNaN(v) ? 0 : v; }
+function setOff(v) { try { localStorage.setItem(OFFK, String(Math.max(-60, Math.min(60, Math.round(v * 10) / 10)))); } catch {} }
+const fmtOff = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '\u00b0';
+function scr() { try { return (screen.orientation && screen.orientation.angle) || window.orientation || 0; } catch { return 0; } }
+let sx = 0, sy = 0, have = false, lastEv = 0, absSeen = false, hiOn = false;
+
+function offUI() {
+  const BG = 'padding:.55rem .2rem;border:1px solid rgba(192,192,192,0.4);border-radius:.7rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:.74rem;cursor:pointer;';
+  return '<div style="margin-top:.8rem;padding:.7rem;border-radius:.9rem;background:rgba(255,255,255,0.06);text-align:left;">' +
+    '<div style="font-size:.76rem;font-weight:800;">Calibration offset: <span id="cp-off-val">' + fmtOff(getOff()) + '</span></div>' +
+    '<div style="font-size:.66rem;color:var(--silver);margin:.2rem 0 .5rem;">Phone sensors point to magnetic north. Enter your local magnetic declination here (east is +, west is -), or nudge it until the needle matches a Qibla you know.</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:.35rem;"><button data-cp-off="-5" style="' + BG + '">-5</button><button data-cp-off="-1" style="' + BG + '">-1</button><button data-cp-off="1" style="' + BG + '">+1</button><button data-cp-off="5" style="' + BG + '">+5</button><button data-cp-off="0" style="' + BG + '">Reset</button></div></div>';
+}
+
+function heading(alpha, beta, gamma) {
+  const d = Math.PI / 180, z = alpha * d, x = beta * d, y = gamma * d;
+  const cX = Math.cos(x), sX = Math.sin(x), cY = Math.cos(y), sY = Math.sin(y), cZ = Math.cos(z), sZ = Math.sin(z);
+  let hx, hy;
+  if (Math.abs(beta) <= 55) { hx = -cX * sZ; hy = cZ * cX; }
+  else { hx = -cZ * sY - sZ * sX * cY; hy = -sZ * sY + cZ * sX * cY; }
+  return (Math.atan2(hx, hy) / d + 360) % 360;
+}
+function feed(h) {
+  const r = h * Math.PI / 180;
+  if (!have) { sx = Math.cos(r); sy = Math.sin(r); have = true; }
+  else {
+    const cur = Math.atan2(sy, sx) * 180 / Math.PI;
+    const diff = Math.abs(((h - cur + 540) % 360) - 180);
+    const a = diff > 25 ? 0.6 : diff > 8 ? 0.3 : 0.1;
+    sx += (Math.cos(r) - sx) * a; sy += (Math.sin(r) - sy) * a;
+    const m = Math.hypot(sx, sy) || 1; sx /= m; sy /= m;
+  }
+  S.hd = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360;
+}
+
 function paint() {
   const rs = document.getElementById('cp-rose'); if (!rs) return false;
   rs.setAttribute('transform', 'rotate(' + (-S.cur).toFixed(2) + ' 160 160)');
@@ -73,16 +110,22 @@ function paint() {
   const tl = document.getElementById('cp-tilt'); if (tl) tl.style.transform = 'rotateX(' + S.tx.toFixed(1) + 'deg) rotateY(' + (-S.ty).toFixed(1) + 'deg)';
   if (S.hd != null) {
     const hdEl = document.getElementById('cp-heading'); if (hdEl) hdEl.textContent = Math.round(S.cur) + '\u00b0 ' + DIRS[Math.round(S.cur / 22.5) % 16];
-    const face = Math.abs(ang) < 4, st = document.getElementById('cp-status'), ring = document.getElementById('cp-ring');
+    const a = Math.abs(ang);
+    const face = hiOn ? a < 6 : a < 3;
+    const st = document.getElementById('cp-status'), ring = document.getElementById('cp-ring');
     if (ring) ring.setAttribute('stroke', face ? '#1fb868' : '#D4AF37');
-    if (st) st.textContent = face ? 'You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(Math.abs(ang)) + '\u00b0 until the Kaaba reaches the red marker.';
-    if (face && !S.face) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {} }
-    S.face = face;
+    if (st) st.textContent = face ? 'You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
+    if (face && !hiOn) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {} }
+    hiOn = face;
   }
   return true;
 }
 function loop() {
-  if (S.hd != null) { const d = ((S.hd - S.cur + 540) % 360) - 180; S.cur = (S.cur + d * 0.18 + 360) % 360; }
+  if (S.hd != null) {
+    const tgt = (S.hd + getOff() + scr() + 720) % 360;
+    const d = ((tgt - S.cur + 540) % 360) - 180;
+    S.cur = (S.cur + d * 0.25 + 360) % 360;
+  }
   if (!paint()) { S.raf = 0; return; }
   S.raf = requestAnimationFrame(loop);
 }
@@ -91,12 +134,14 @@ export function mount(settings) {
   if (!S.raf) S.raf = requestAnimationFrame(loop);
 }
 function onOri(e) {
+  const now = performance.now(); if (now - lastEv < 33) return; lastEv = now;
+  if (e.type === 'deviceorientationabsolute') absSeen = true;
   if (e.beta != null) { S.tx = Math.max(-40, Math.min(40, e.beta)) * 0.4; S.ty = Math.max(-40, Math.min(40, e.gamma || 0)) * 0.4; }
   if (S.manual) return;
   let h = null;
-  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
-  else if (e.alpha != null && (e.absolute || e.type === 'deviceorientationabsolute')) h = tiltHeading(e.alpha, e.beta || 0, e.gamma || 0);
-  if (h != null && !isNaN(h)) { S.got = true; S.hd = h; }
+  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) h = e.webkitCompassHeading;
+  else if (e.alpha != null && (e.type === 'deviceorientationabsolute' || (e.absolute && !absSeen))) h = heading(e.alpha, e.beta || 0, e.gamma || 0);
+  if (h != null && !isNaN(h)) { S.got = true; feed(h); }
 }
 export async function start() {
   const st = (m) => { const e = document.getElementById('cp-status'); if (e) e.textContent = m; };
@@ -111,5 +156,14 @@ export async function start() {
   st('Calibrating. Hold the phone flat and sweep it in a figure 8.');
   setTimeout(() => { if (!S.got) st('No compass data. Use a phone with a compass sensor and allow Motion sensors, or drag the slider below.'); }, 3500);
 }
-document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#cp-start')) start(); });
+export function stop() {
+  if (S.on) { window.removeEventListener('deviceorientationabsolute', onOri, true); window.removeEventListener('deviceorientation', onOri, true); S.on = false; }
+  if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; }
+  have = false; S.hd = null; S.got = false;
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest && e.target.closest('#cp-start')) { start(); return; }
+  const o = e.target.closest && e.target.closest('[data-cp-off]');
+  if (o) { const a = parseFloat(o.dataset.cpOff); setOff(a === 0 ? 0 : getOff() + a); const el = document.getElementById('cp-off-val'); if (el) el.textContent = fmtOff(getOff()); }
+});
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'cp-manual') { S.manual = true; S.got = true; S.hd = Number(e.target.value); } });

@@ -1,3 +1,4 @@
+import * as MS from './mushaf.js';
 import * as UI from './ui.js';
 import * as TH from './theme.js';
 import * as CP from './compass.js';
@@ -879,7 +880,7 @@ function dnPage(tab, schedule) {
   ctx.range = state.rpRange || '7';
   switch (tab) {
     case 'home': { const h = P.renderHome(ctx), hero = TH.renderHero(ctx); const re = /<div class="noor-glass-card" style="text-align:center;">.*?--:--:--<\/div><\/div>/s; return re.test(h) ? h.replace(re, () => hero) : hero + h; }
-    case 'quran': return (qs.open && qs.surah && !qs.loadingS && qpf.paper !== false) ? QP.renderPaper(qs, qpf) : P.renderQuran(ctx, render);
+    case 'quran': { const mh = MS.render(ctx, render); if (mh !== null) return mh; return (qs.open && qs.surah && !qs.loadingS && qpf.paper !== false) ? QP.renderPaper(qs, qpf) : P.renderQuran(ctx, render); }
     case 'qibla': return CP.renderCompass(ctx);
     case 'reminders': return P.renderReminders(ctx) + UI.renderTonePanel(notifCfg(state.settings));
     case 'profile': return P.renderProfile(ctx);
@@ -1215,7 +1216,7 @@ document.addEventListener('click', async (e) => {
 const _dnRender = render;
 render = function () { _dnRender(); try { dnAfterRender(); } catch {} };
 function dnAfterRender() {
-  if (state.isAuthenticated && state.dashTab === 'qibla') CP.mount(state.settings);
+  if (state.isAuthenticated && state.dashTab === 'qibla') CP.mount(state.settings); else CP.stop();
   dnGateCheck();
 }
 
