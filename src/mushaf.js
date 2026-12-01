@@ -29,7 +29,7 @@ const btn = (attr, label, on) => '<button ' + attr + ' style="' + (on ? R : B) +
 
 let M = { data: null, loading: false, err: '', view: 'read', idx: 'surah', sel: null, tr: null, trLoading: false, rr: null, audio: null, playing: null, gmap: null };
 
-function pref() { try { return { page: 1, fs: 27, paper: 'cream', tr: false, reciter: 'ar.alafasy', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { page: 1, fs: 27, paper: 'cream', tr: false, reciter: 'ar.alafasy' }; } }
+function pref() { try { return { page: 1, fs: (window.__DNC && window.__DNC.quranSize) || 27, font: (window.__DNC && window.__DNC.quranFont) || 'sch', paper: 'cream', tr: false, reciter: 'ar.alafasy', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { page: 1, fs: (window.__DNC && window.__DNC.quranSize) || 27, font: (window.__DNC && window.__DNC.quranFont) || 'sch', paper: 'cream', tr: false, reciter: 'ar.alafasy' }; } }
 function setPref(p) { const n = { ...pref(), ...p }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch {} return n; }
 function syncLast(s) { try { const q = JSON.parse(localStorage.getItem('dn_quran') || '{}'); q.last = s; localStorage.setItem('dn_quran', JSON.stringify(q)); } catch {} }
 
@@ -192,7 +192,7 @@ async function srcFor(url) {
   return url;
 }
 
-function applyFont() {
+export function applyFont() {
   try {
     const f = FONTS[pref().font || 'sch'] || FONTS.sch;
     document.documentElement.style.setProperty('--qf', f[0]);

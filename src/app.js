@@ -1,3 +1,5 @@
+import * as MFA from './mfa.js';
+import { dnDefaults as dnCfgDefaults, buildCss as dnBuildCss, DN_SCHEMA as DN_CFGSCHEMA } from './schema.js';
 import './build.js';
 import { preloadAdhan, unlockAudio } from './soundAndSync.js';
 import * as MS from './mushaf.js';
@@ -2275,10 +2277,10 @@ setInterval(() => {
     const sch = computePrayers(state.settings.lat, state.settings.lng, now, state.settings.method, state.settings.asrMethod, state.settings.adjustments);
     const day = now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate();
     P.dnAgenda(state.settings, sch, new Date(now.getTime() - 5000), t).filter(x => x.kind === 'task').forEach(x => {
-      const at = x.time.getTime() - 10 * 60000, late = now.getTime() - at, id = day + '-tk-' + x.label;
+      const _lm = ((window.__DNC && window.__DNC.taskLeadMins) || 10), at = x.time.getTime() - _lm * 60000, late = now.getTime() - at, id = day + '-tk-' + x.label;
       if (late >= 0 && late < 120000 && !dnFiredTK.has(id)) {
         dnFiredTK.add(id);
-        notifyReminder(x.label + ' in 10 minutes', x.label + ' at ' + fmt(x.time) + '. Get ready.');
+        notifyReminder(x.label + ' in ' + _lm + ' minutes', x.label + ' at ' + fmt(x.time) + '. Get ready.');
         try { UI.playTone(cfg.tone); } catch (e) {}
       }
     });
@@ -2576,8 +2578,8 @@ setInterval(async () => {
     if (!state.settings || !state.isAuthenticated) return;
     const n = new Date(); if (n.getMinutes() !== 0) return;
     const key = dn9Key(n) + '-' + n.getHours(); if (dnJ('dn_hr9', '') === key) return; dnW('dn_hr9', key);
-    if (notifCfg(state.settings).hourly === false) return;
-    const h = n.getHours(); if (h >= 23 || h < 4) return;
+    if (notifCfg(state.settings).hourly === false || (window.__DNC && window.__DNC.hourlyReminders === false)) return;
+    const h = n.getHours(); if (h >= ((window.__DNC && window.__DNC.hourlyEnd != null) ? window.__DNC.hourlyEnd : 23) || h < ((window.__DNC && window.__DNC.hourlyStart != null) ? window.__DNC.hourlyStart : 4)) return;
     let title, body;
     if (h === 8 || h === 20) { await dnQLoad(); const v = dnVerseToday(); if (v) { title = 'Verse of the day  |  ' + v.name + ' ' + v.s + ':' + v.n; body = v.en; } }
     if (!title && h % 3 === 0) { const x = DN_HAD[(dn9Day() + h) % DN_HAD.length]; title = 'Hadith reminder'; body = x[0] + '  (' + x[1] + ')'; }
@@ -2712,13 +2714,14 @@ function dnTerms() {
 window.addEventListener('submit', async function (e) {
   const f = e.target; if (!f || f.id !== 'client-reg-form') return;
   if (window.__dnTermsOk) { window.__dnTermsOk = false; return; }
+  if (window.__DNC && window.__DNC.registrationOpen === false) { e.preventDefault(); e.stopImmediatePropagation(); return dnRegErr(f, window.__DNC.closedMessage || 'Registration is closed at the moment. Please try again later.'); }
   e.preventDefault(); e.stopImmediatePropagation();
   const name = (document.getElementById('reg-name').value || '').trim(), email = (document.getElementById('reg-email').value || '').trim().toLowerCase(), pin = (document.getElementById('reg-pin').value || '').trim();
   if (!navigator.onLine) return dnRegErr(f, 'Internet is required to create an account. Register once online, then the app works offline.');
   if (name.length < 3) return dnRegErr(f, 'Enter your full name (at least 3 letters).');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return dnRegErr(f, 'Enter a valid email address.');
   if (!/^\d{4}$/.test(pin)) return dnRegErr(f, 'PIN must be exactly 4 digits.');
-  if (!(await dnTerms())) return;
+  if (!(window.__DNC && window.__DNC.requireTerms === false) && !(await dnTerms())) return;
   try { dnAuditLog('terms_accepted', { email: email, name: name, detail: 'Terms v1 accepted' }); } catch (x) {}
   window.__dnTermsOk = true;
   try { f.requestSubmit(); } catch (x) { f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
@@ -2734,7 +2737,7 @@ function dnRing() {
     '<div id="rg-p" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:900;">0%</div></div>' +
     '<div id="rg-t" style="font-size:1.15rem;font-weight:900;margin-top:1.2rem;">Creating your account</div><div id="rg-s" style="font-size:.78rem;color:#c9ccd6;margin-top:.4rem;">Please wait. Do not close the app.</div></div>';
   document.body.appendChild(d);
-  const T0 = Date.now(), TOT = 22000, st = [['Creating your account', 'Setting up your profile'], ['Verifying your account', 'Checking your details securely'], ['Launching your dashboard', 'Almost ready']];
+  const T0 = Date.now(), TOT = (((window.__DNC && window.__DNC.ringSeconds) || 22) * 1000), st = [['Creating your account', 'Setting up your profile'], ['Verifying your account', 'Checking your details securely'], ['Launching your dashboard', 'Almost ready']];
   let fin = false, resolveDone = null;
   const iv = setInterval(function () {
     const a = d.querySelector('#rg-a'); if (!a) { clearInterval(iv); return; }
@@ -2882,7 +2885,7 @@ document.addEventListener('change', async function (e) {
   if (!/^image\//.test(f.type)) { UI.toast('Choose an image file'); return; }
   const adm = state.activeUser.role === 'superadmin';
   try {
-    const d = await dnImgFit(f, adm ? 900 : 320, adm ? 2 * 1048576 : 204800, true);
+    const d = await dnImgFit(f, adm ? 900 : 320, adm ? ((window.__DNC && window.__DNC.adminAvatarMB) || 2) * 1048576 : ((window.__DNC && window.__DNC.clientAvatarKB) || 200) * 1024, true);
     try { localStorage.setItem(dnAvKey(state.activeUser), d); } catch (x) { UI.toast('Not enough storage for this picture'); return; }
     await dnAvPush(state.activeUser, d); UI.toast('Picture updated'); render();
   } catch (x) { UI.toast('Could not use this picture. Try another one.'); }
@@ -3243,3 +3246,121 @@ render = function () { _dnRender10(); try { dnV10Post(); } catch (e) {} };
   window.addEventListener('online', check);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
 })();
+
+/* dn-v12-pack: two-factor gate for the administrator, remote configuration, maintenance mode, pushed updates */
+const DN_CD = dnCfgDefaults();
+const DN_ARR = { welcomeMsgs: DN_WMSG, hadithList: DN_HAD, verseList: DN_VK, termsText: DN_TERMS };
+const DN_ORIG = { tr: {}, arr: {} };
+Object.keys(DN_ARR).forEach(function (k) { DN_ORIG.arr[k] = DN_ARR[k].slice(); });
+let dnCfgSig = '';
+function dnCfgLoad() { try { return JSON.parse(localStorage.getItem('dn_cfg') || '{}'); } catch (e) { return {}; } }
+function dnParseLines(k, txt) {
+  const L = String(txt || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+  if (k === 'welcomeMsgs') return L;
+  if (k === 'verseList') return L.filter(function (x) { return /^\d{1,3}:\d{1,3}$/.test(x); });
+  const P2 = L.map(function (x) { return x.split('|').map(function (s) { return s.trim(); }); });
+  if (k === 'hadithList') return P2.filter(function (a) { return a[0]; }).map(function (a) { return [a[0], a[1] || '']; });
+  if (k === 'termsText') return P2.filter(function (a) { return a[0] && a[1]; }).map(function (a) { return [a[0], a.slice(1).join(' | ')]; });
+  return [];
+}
+function dnCfgApply(raw) {
+  const c = Object.assign({}, DN_CD, raw || {}); window.__DNC = c;
+  let st = document.getElementById('dn-cfg-css');
+  if (!st) { st = document.createElement('style'); st.id = 'dn-cfg-css'; document.head.appendChild(st); }
+  try { st.textContent = dnBuildCss(c); } catch (e) { st.textContent = ''; }
+  DN_CFGSCHEMA.forEach(function (p) { p.fields.forEach(function (f) {
+    if (!f.tr) return;
+    Object.keys(translations).forEach(function (lang) {
+      const key = lang + '.' + f.tr; if (!(key in DN_ORIG.tr)) DN_ORIG.tr[key] = translations[lang][f.tr];
+      const v = String(c[f.k] || '').trim();
+      if (v) translations[lang][f.tr] = v; else if (DN_ORIG.tr[key] === undefined) delete translations[lang][f.tr]; else translations[lang][f.tr] = DN_ORIG.tr[key];
+    });
+  }); });
+  Object.keys(DN_ARR).forEach(function (k) { const p = dnParseLines(k, c[k]); const src = p.length ? p : DN_ORIG.arr[k]; DN_ARR[k].length = 0; src.forEach(function (x) { DN_ARR[k].push(x); }); });
+  NOTIF_DEFAULTS.repeatCount = c.defaultRepeat; NOTIF_DEFAULTS.snoozeMin = c.defaultSnooze; NOTIF_DEFAULTS.forceGate = c.forceGate !== false; NOTIF_DEFAULTS.persistent = c.alwaysOn !== false; NOTIF_DEFAULTS.tone = c.defaultTone;
+  try { MS.applyFont(); } catch (e) {}
+  const sig = JSON.stringify(raw || {});
+  if (sig !== dnCfgSig) { dnCfgSig = sig; if (state.settings && !document.querySelector('input:focus,textarea:focus,select:focus')) { try { render(); } catch (e) {} } }
+  dnMaintCheck(); dnNonceCheck(c);
+}
+async function dnCfgFetch() {
+  if (!navigator.onLine) return;
+  const r = await dnRest('dn_config?select=value&key=eq.app&limit=1');
+  if (r.ok && Array.isArray(r.body)) { const v = (r.body[0] && r.body[0].value) || {}; try { localStorage.setItem('dn_cfg', JSON.stringify(v)); } catch (e) {} dnCfgApply(v); }
+}
+function dnMaintCheck() {
+  const c = window.__DNC || {}, old = document.getElementById('dn-maint');
+  const admin = state.isAuthenticated && state.activeUser && state.activeUser.role === 'superadmin';
+  let by = false; try { by = sessionStorage.getItem('dn_mbypass') === '1'; } catch (e) {}
+  const show = c.maintOn === true && !admin && !(by && !state.isAuthenticated);
+  if (!show) { if (old) old.remove(); return; }
+  const sig = [c.maintTitle, c.maintMsg, c.maintEta, state.isAuthenticated].join('|');
+  if (old && old.dataset.s === sig) return; if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'dn-maint'; d.dataset.s = sig;
+  d.style.cssText = 'position:fixed;inset:0;z-index:190000;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 0%,rgba(255,23,68,.3),#05050a 60%);';
+  d.innerHTML = '<div style="width:100%;max-width:400px;text-align:center;padding:30px 22px;border-radius:34px;color:#fff;font-family:system-ui,sans-serif;background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.04)),rgba(14,16,28,.94);border:1px solid rgba(255,255,255,.3);box-shadow:0 30px 80px rgba(0,0,0,.6);">' +
+    '<img src="./public/icon-192.png" alt="" style="width:84px;height:84px;border-radius:22px;object-fit:contain;margin-bottom:12px"><div style="font-size:1.3rem;font-weight:900;">' + dnEsc(c.maintTitle || 'We will be right back') + '</div>' +
+    '<div style="font-size:.9rem;line-height:1.65;color:#c9ccd6;margin:.6rem 0;white-space:pre-wrap;">' + dnEsc(c.maintMsg || 'DADA NOOR is being updated. Please try again soon.') + '</div>' +
+    (c.maintEta ? '<div style="font-size:.82rem;color:#FFD700;font-weight:800;margin-bottom:.6rem;">Expected back: ' + dnEsc(c.maintEta) + '</div>' : '') +
+    (state.isAuthenticated ? '' : '<button id="dn-mb" style="background:none;border:0;color:#8e99c4;font-size:.74rem;cursor:pointer;margin-top:.6rem;text-decoration:underline;">Administrator access</button>') + '</div>';
+  document.body.appendChild(d);
+  const b = d.querySelector('#dn-mb'); if (b) b.onclick = function () { try { sessionStorage.setItem('dn_mbypass', '1'); } catch (e) {} d.remove(); };
+}
+function dnNonceCheck(c) {
+  const n = c.pushNonce; if (!n) return; let seen = null; try { seen = localStorage.getItem('dn_nonce'); } catch (e) {}
+  if (seen === null) { try { localStorage.setItem('dn_nonce', String(n)); } catch (e) {} return; }
+  if (String(n) === seen || document.getElementById('dn-fupd')) return;
+  const d = document.createElement('div'); d.id = 'dn-fupd'; d.style.cssText = 'position:fixed;inset:0;z-index:250000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,5,8,.96);';
+  d.innerHTML = '<div style="width:100%;max-width:380px;text-align:center;padding:28px 22px;border-radius:30px;color:#fff;font-family:system-ui,sans-serif;background:rgba(14,16,28,.96);border:1px solid rgba(255,255,255,.3);"><img src="./public/icon-192.png" alt="" style="width:80px;height:80px;border-radius:20px;object-fit:contain;margin-bottom:10px"><div style="font-size:1.2rem;font-weight:900;">Update required</div><div style="font-size:.86rem;line-height:1.6;color:#c9ccd6;margin:.5rem 0 1rem;">' + dnEsc(c.updateMsg || 'A new version is ready. Please update to continue.') + '</div><button id="dn-fu" style="width:100%;padding:14px;border:0;border-radius:16px;background:linear-gradient(135deg,#FF1744,#C4002B);color:#fff;font-weight:900;font-size:1rem;cursor:pointer;">Update now</button></div>';
+  document.body.appendChild(d);
+  d.querySelector('#dn-fu').onclick = async function () { try { localStorage.setItem('dn_nonce', String(n)); } catch (e) {} try { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch (e) {} location.reload(); };
+}
+const _dnOwn12 = dnOwnerShow;
+dnOwnerShow = function (force) {
+  const m = (window.__DNC || {}).ownerCard;
+  if (!force) { if (m === 'never') return; if (m === 'always') { try { const u = state.activeUser; if (u) localStorage.removeItem('dn_own_' + u.id + '_' + dn9Key(new Date())); } catch (e) {} } }
+  return _dnOwn12(force);
+};
+const _dnTour12 = dnTourMaybe;
+dnTourMaybe = function () { if ((window.__DNC || {}).tourOn === false) return; return _dnTour12(); };
+
+/* ---- two-factor gate ---- */
+function dnMfaCheck() {
+  const need = state.isAuthenticated && state.activeUser && state.activeUser.role === 'superadmin';
+  let ov = document.getElementById('dn-mfa');
+  if (!need) { if (ov) ov.remove(); try { sessionStorage.removeItem('dn_mfa_ok'); } catch (e) {} return; }
+  let ok = false; try { ok = sessionStorage.getItem('dn_mfa_ok') === '1'; } catch (e) {}
+  if (ok || ov) return;
+  ov = document.createElement('div'); ov.id = 'dn-mfa';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:300000;overflow:auto;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(circle at 50% 0%,rgba(255,23,68,.28),#05050a 62%);';
+  const box = document.createElement('div'); box.style.cssText = 'width:100%;max-width:440px;'; ov.appendChild(box); document.body.appendChild(ov);
+  MFA.mountGate(box, { email: SUPER_ADMIN_EMAIL, redirect: location.origin + '/', onOk: function () {
+    try { sessionStorage.setItem('dn_mfa_ok', '1'); } catch (e) {} ov.remove();
+    try { dnAuditLog('mfa_ok', { detail: 'Two-factor verified' }); } catch (e) {} render();
+  } });
+}
+function dnMfaCardMount() {
+  document.getElementById('dn-mfa-card')?.remove();
+  if (!state.isAuthenticated || !state.activeUser || state.activeUser.role !== 'superadmin' || state.dashTab !== 'settings') return;
+  const main = document.querySelector('main'); if (!main) return;
+  const el = document.createElement('div'); el.id = 'dn-mfa-card'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
+  el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">Two-Factor Authentication</h3><div id="dn-mfa-st" style="font-size:.78rem;opacity:.8;margin:.5rem 0;line-height:1.6;">Checking...</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;"><button class="dn-cm-chip" id="dn-mfa-reset">Reset authenticator</button><a class="dn-cm-chip" style="text-align:center;text-decoration:none;display:block;color:inherit" href="/maintenance/" target="_blank">Open Maintenance</a></div>';
+  main.insertBefore(el, document.getElementById('dn-cm') || main.children[1] || null);
+  try { dnSettingsAcc(); } catch (e) {}
+  MFA.status(SUPER_ADMIN_EMAIL).then(function (s) { const t = document.getElementById('dn-mfa-st'); if (t) t.textContent = (s.stage === 'ok' || s.stage === 'challenge') ? 'Enabled. An authenticator code is required every time you log in as Super Administrator.' : 'Not enabled yet. The setup screen appears on your next login.'; }).catch(function () { const t = document.getElementById('dn-mfa-st'); if (t) t.textContent = 'Could not check. Connect to the internet.'; });
+}
+document.addEventListener('click', async function (e) {
+  if (!(e.target.closest && e.target.closest('#dn-mfa-reset'))) return;
+  if (!await UI.confirmCard({ title: 'Reset the authenticator?', message: 'Your current authenticator stops working and you set up a new QR code now.', confirmText: 'Reset', danger: true })) return;
+  try { await MFA.resetFactors(); try { sessionStorage.removeItem('dn_mfa_ok'); } catch (x) {} document.getElementById('dn-mfa')?.remove(); dnMfaCheck(); }
+  catch (x) { UI.toast('Could not reset: ' + ((x && x.message) || 'try again')); }
+});
+const _dnRender12 = render;
+render = function () { _dnRender12(); try { dnMfaCheck(); } catch (e) {} try { dnMfaCardMount(); } catch (e) {} try { dnMaintCheck(); } catch (e) {} };
+
+dnCfgApply(dnCfgLoad());
+setTimeout(dnCfgFetch, 1500); setInterval(dnCfgFetch, 60000);
+window.addEventListener('online', dnCfgFetch);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') dnCfgFetch(); });
+if (/type=recovery|access_token/.test(location.hash)) { MFA.client().catch(function () {}); setTimeout(function () { try { UI.toast('Log in as Super Administrator to set your new password'); } catch (e) {} }, 1800); }

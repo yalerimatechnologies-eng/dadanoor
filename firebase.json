@@ -9,7 +9,8 @@
       "dn_backups/**",
       "dn_check.py",
       ".github/**",
-      "release.sh"
+      "release.sh",
+      "dn_check2.py"
     ],
     "headers": [
       {
@@ -65,6 +66,26 @@
             "value": "no-store"
           }
         ]
+      },
+      {
+        "source": "/maintenance/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          }
+        ]
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/maintenance",
+        "destination": "/maintenance/",
+        "type": 301
       }
     ]
   }
