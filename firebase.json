@@ -79,12 +79,30 @@
             "value": "noindex, nofollow"
           }
         ]
+      },
+      {
+        "source": "/maintenance.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          }
+        ]
       }
     ],
     "redirects": [
       {
+        "source": "/maintenance/",
+        "destination": "/maintenance.html",
+        "type": 301
+      },
+      {
         "source": "/maintenance",
-        "destination": "/maintenance/",
+        "destination": "/maintenance.html",
         "type": 301
       }
     ]

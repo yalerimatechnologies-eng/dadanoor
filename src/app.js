@@ -3345,7 +3345,7 @@ function dnMfaCardMount() {
   const main = document.querySelector('main'); if (!main) return;
   const el = document.createElement('div'); el.id = 'dn-mfa-card'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
   el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">Two-Factor Authentication</h3><div id="dn-mfa-st" style="font-size:.78rem;opacity:.8;margin:.5rem 0;line-height:1.6;">Checking...</div>' +
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;"><button class="dn-cm-chip" id="dn-mfa-reset">Reset authenticator</button><a class="dn-cm-chip" style="text-align:center;text-decoration:none;display:block;color:inherit" href="/maintenance/" target="_blank">Open Maintenance</a></div>';
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;"><button class="dn-cm-chip" id="dn-mfa-reset">Reset authenticator</button><a class="dn-cm-chip" style="text-align:center;text-decoration:none;display:block;color:inherit" href="/maintenance.html" target="_blank">Open Maintenance</a></div>';
   main.insertBefore(el, document.getElementById('dn-cm') || main.children[1] || null);
   try { dnSettingsAcc(); } catch (e) {}
   MFA.status(SUPER_ADMIN_EMAIL).then(function (s) { const t = document.getElementById('dn-mfa-st'); if (t) t.textContent = (s.stage === 'ok' || s.stage === 'challenge') ? 'Enabled. An authenticator code is required every time you log in as Super Administrator.' : 'Not enabled yet. The setup screen appears on your next login.'; }).catch(function () { const t = document.getElementById('dn-mfa-st'); if (t) t.textContent = 'Could not check. Connect to the internet.'; });

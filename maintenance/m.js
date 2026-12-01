@@ -229,6 +229,6 @@ async function start() { sb = await MFA.client(); await loadCfg(); shell(); rout
 async function boot() {
   $('#app').innerHTML = '<div class="lg"><div id="gate" style="width:100%;max-width:440px"></div></div>';
   if (sessionStorage.getItem('dn_mm_ok') === '1') { try { const st = await MFA.status(ADMIN_EMAIL); if (st.stage === 'ok') return start(); } catch (e) {} }
-  MFA.mountGate($('#gate'), { email: ADMIN_EMAIL, brand: 'DADA NOOR MAINTENANCE', redirect: location.origin + '/maintenance/', onOk: function () { sessionStorage.setItem('dn_mm_ok', '1'); start(); } });
+  MFA.mountGate($('#gate'), { email: ADMIN_EMAIL, brand: 'DADA NOOR MAINTENANCE', redirect: location.origin + '/maintenance.html', onOk: function () { sessionStorage.setItem('dn_mm_ok', '1'); start(); } });
 }
 boot();
