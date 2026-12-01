@@ -1,3 +1,4 @@
+import './build.js';
 import { preloadAdhan, unlockAudio } from './soundAndSync.js';
 import * as MS from './mushaf.js';
 import * as UI from './ui.js';
@@ -2509,7 +2510,7 @@ function dnQLoad() { if (dnQp) return dnQp; dnQp = Promise.all([fetch('./public/
 function dnVerseToday() {
   if (!dnQd) return null;
   const k = DN_VK[dn9Day() % DN_VK.length].split(':').map(Number);
-  for (const pg of dnQd.p) for (const a of pg) if (a[0] === k[0] && a[1] === k[1]) return { s: k[0], n: k[1], ar: a[3], name: dnQd.sn[k[0] - 1][2], en: (dnQtr && dnQtr[k[0] - 1] && dnQtr[k[0] - 1][6][k[1] - 1]) || '' };
+  for (const pg of dnQd.p) for (const a of pg) if (a[0] === k[0] && a[1] === k[1]) return { s: k[0], n: k[1], ar: String(a[3]).replace(/[\u06D6-\u06DE\u06E9]/g, '').replace(/ {2,}/g, ' ').trim(), name: dnQd.sn[k[0] - 1][2], en: (dnQtr && dnQtr[k[0] - 1] && dnQtr[k[0] - 1][6][k[1] - 1]) || '' };
   return null;
 }
 function dnEvents() {
@@ -3191,3 +3192,54 @@ function dnV10Post() {
 }
 const _dnRender10 = render;
 render = function () { _dnRender10(); try { dnV10Post(); } catch (e) {} };
+
+/* dn-update-gate: online users must update before they can use the app */
+(function () {
+  const cur = String(window.__DN_BUILD || '0');
+  function gate(v) {
+    if (document.getElementById('dn-upd')) return;
+    const d = document.createElement('div');
+    d.id = 'dn-upd';
+    d.style.cssText = 'position:fixed;inset:0;z-index:200000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,5,8,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);';
+    d.innerHTML = '<div style="width:100%;max-width:380px;text-align:center;padding:28px 22px;border-radius:30px;color:#fff;font-family:system-ui,sans-serif;background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),rgba(14,16,28,.96);border:1px solid rgba(255,255,255,.3);box-shadow:0 30px 80px rgba(0,0,0,.6);">' +
+      '<img src="./public/icon-192.png" alt="" style="width:84px;height:84px;border-radius:22px;object-fit:contain;margin-bottom:12px" onerror="this.style.display=\'none\'">' +
+      '<div style="font-size:1.2rem;font-weight:900;">Update required</div>' +
+      '<div id="upd-m" style="font-size:.86rem;line-height:1.6;color:#c9ccd6;margin:.5rem 0 1rem;">A new version of DADA NOOR is ready. Please update to continue. It takes a few seconds.</div>' +
+      '<div style="height:8px;border-radius:8px;background:rgba(255,255,255,.14);overflow:hidden;margin-bottom:1rem;"><i id="upd-b" style="display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,#FFD700,#FF1744);transition:width .4s"></i></div>' +
+      '<button id="upd-go" style="width:100%;padding:14px;border:0;border-radius:16px;background:linear-gradient(135deg,#FF1744,#C4002B);color:#fff;font-weight:900;font-size:1rem;cursor:pointer;">Update now</button></div>';
+    (document.body || document.documentElement).appendChild(d);
+    const go = d.querySelector('#upd-go'), bar = d.querySelector('#upd-b'), msg = d.querySelector('#upd-m');
+    go.onclick = async function () {
+      go.disabled = true; go.style.opacity = '.6'; go.textContent = 'Updating...'; bar.style.width = '30%';
+      try { sessionStorage.setItem('dn_upd', v); } catch (e) {}
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.update(); bar.style.width = '60%';
+            const w = reg.installing || reg.waiting;
+            if (w && w.state !== 'activated') await new Promise(function (res) { const t = setTimeout(res, 20000); w.addEventListener('statechange', function () { if (w.state === 'activated') { clearTimeout(t); res(); } }); });
+          }
+        }
+      } catch (e) {}
+      bar.style.width = '100%'; msg.textContent = 'Opening the new version...';
+      setTimeout(function () { location.reload(); }, 400);
+    };
+  }
+  async function check() {
+    if (!navigator.onLine || document.getElementById('dn-upd')) return;
+    try {
+      const c = new AbortController(), to = setTimeout(function () { c.abort(); }, 5000);
+      const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store', signal: c.signal });
+      clearTimeout(to); if (!r.ok) return;
+      const j = await r.json(), v = j && j.v ? String(j.v) : '';
+      if (!v || v === cur) return;
+      let tried = ''; try { tried = sessionStorage.getItem('dn_upd') || ''; } catch (e) {}
+      if (tried === v) return;
+      gate(v);
+    } catch (e) {}
+  }
+  check(); setInterval(check, 120000);
+  window.addEventListener('online', check);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+})();

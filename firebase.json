@@ -8,7 +8,8 @@
       "src_backup_*/**",
       "dn_backups/**",
       "dn_check.py",
-      ".github/**"
+      ".github/**",
+      "release.sh"
     ],
     "headers": [
       {
@@ -53,6 +54,15 @@
           {
             "key": "Cache-Control",
             "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/version.json",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
           }
         ]
       }

@@ -2,7 +2,11 @@ import { ico } from './icons2.js';
 const KEY = 'dn_mushaf';
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = (n) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
-const FONT = "'Amiri Quran','Amiri','Scheherazade New','Noto Naskh Arabic','Traditional Arabic',serif";
+const FONT = "var(--qf)";
+const FONTS = { sch: ["'Scheherazade New','Amiri Quran','Noto Naskh Arabic',serif", 'Scheherazade'], amiri: ["'Amiri Quran','Amiri','Scheherazade New',serif", 'Amiri Quran'], naskh: ["'Noto Naskh Arabic','Scheherazade New',serif", 'Naskh'] };
+const RM = /[\u06D6-\u06DE\u06E9]/g;
+const cleanTxt = (s, keep) => keep ? s : String(s).replace(RM, '').replace(/ {2,}/g, ' ').trim();
+
 const PAPER = {
   cream: { bg: 'linear-gradient(135deg,#fbf3dc,#f0e0b4)', k: '#2a1c0c', e: '#b88a2c', m: '#9a6b12', hl: 'rgba(184,138,44,.32)', bb: 'rgba(184,138,44,.16)' },
   white: { bg: 'linear-gradient(135deg,#ffffff,#f1f1ec)', k: '#171717', e: '#8d949b', m: '#7a6a2a', hl: 'rgba(120,130,150,.28)', bb: 'rgba(120,130,150,.12)' },
@@ -14,7 +18,7 @@ const CSS = '.mf-wrap{border-radius:1.2rem;padding:9px;box-shadow:0 22px 50px rg
   '.mf-hd{display:flex;justify-content:space-between;align-items:center;direction:ltr;font-size:.72rem;font-weight:800;color:var(--m);padding-bottom:.45rem;border-bottom:1px solid var(--e);margin-bottom:.6rem}' +
   '.mf-text{direction:rtl;text-align:justify;text-align-last:center;line-height:2.4;color:var(--k);font-family:' + FONT + '}' +
   '.mf-v{border-radius:6px;cursor:pointer;transition:background .2s}.mf-v.on{background:var(--hl)}' +
-  '.mf-e{color:var(--m);font-size:.82em;white-space:nowrap}' +
+  '.mf-e{display:inline-flex;align-items:center;justify-content:center;min-width:1.8em;height:1.8em;margin:0 .3em;border:1.5px solid var(--m);border-radius:50%;color:var(--m);font-size:.6em;font-family:system-ui,sans-serif;font-weight:800;vertical-align:middle;white-space:nowrap;line-height:1}' +
   '.mf-bn{text-align:center;margin:.6rem 0;padding:.5rem;border:2px double var(--e);border-radius:.8rem;background:var(--bb);color:var(--k)}' +
   '.mf-bs{direction:rtl;text-align:center;color:var(--m);margin:.3rem 0 .7rem;font-family:' + FONT + '}' +
   '.mf-pn{text-align:center;margin-top:.8rem;color:var(--m);font-weight:900;letter-spacing:2px}';
@@ -90,13 +94,13 @@ function renderPage(pr) {
       html += '<div class="mf-bn"><div style="font-family:' + FONT + ';font-size:1.7rem;line-height:1.6;">' + esc(x[1]) + '</div><div style="font-size:.68rem;opacity:.85;">' + esc(x[2]) + ' - ' + esc(x[3]) + ' - ' + x[5] + ' ayahs</div></div>';
       if (s !== 1 && s !== 9) html += '<div class="mf-bs" style="font-size:' + Math.round(pr.fs * 1.08) + 'px;">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
     }
-    buf += '<span class="mf-v' + (M.sel === g ? ' on' : '') + '" data-mf-v="' + g + '">' + esc(a[3]) + ' <span class="mf-e">\u06DD' + AR(n) + '</span></span> ';
+    buf += '<span class="mf-v' + (M.sel === g ? ' on' : '') + '" data-mf-v="' + g + '">' + esc(cleanTxt(a[3], pr.marks)) + ' <span class="mf-e">' + AR(n) + '</span></span> ';
   });
   flush();
   const names = [...new Set(ay.map(a => a[0]))].map(s => d.sn[s - 1][1]).join(' - ');
   const ctl = '<div class="noor-glass-card"><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem;">' +
     btn('data-mf-view="index"', ico('book', 14) + ' Index') + btn('data-mf-fs="-2"', ico('minus', 12) + ' A') + btn('data-mf-fs="2"', ico('plus', 12) + ' A') +
-    btn('data-mf-paper', ico('palette', 14) + ' Paper') + btn('data-mf-tr', 'Trans.', pr.tr) + '</div></div>';
+    btn('data-mf-paper', ico('palette', 14) + ' Paper') + btn('data-mf-tr', 'Trans.', pr.tr) + '</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.4rem;">' + btn('data-mf-font', 'Font: ' + FONTS[pr.font || 'sch'][1]) + btn('data-mf-marks', 'Pause signs: ' + (pr.marks ? 'On' : 'Off'), pr.marks) + '</div></div>';
   const sheet = '<div id="mf-page" class="mf-wrap" style="background:' + pk.bg + ';--e:' + pk.e + ';--m:' + pk.m + ';--k:' + pk.k + ';--hl:' + pk.hl + ';--bb:' + pk.bb + ';"><div class="mf-in">' +
     '<div class="mf-hd"><span>Juz ' + juz + '</span><span dir="rtl" style="font-family:' + FONT + ';font-size:1rem;">' + esc(names) + '</span></div>' + html +
     '<div class="mf-pn">&#10022; ' + AR(pg) + ' &#10022;</div></div></div>';
@@ -160,6 +164,8 @@ document.addEventListener('click', (e) => {
   const ix = q('[data-mf-idx]'); if (ix) { M.idx = ix.dataset.mfIdx; M.rr(); return; }
   const fs = q('[data-mf-fs]'); if (fs) { setPref({ fs: Math.max(18, Math.min(44, pref().fs + parseInt(fs.dataset.mfFs, 10))) }); M.rr(); return; }
   if (q('[data-mf-paper]')) { const k = Object.keys(PAPER), c = pref().paper; setPref({ paper: k[(k.indexOf(c) + 1) % k.length] }); M.rr(); return; }
+  if (q('[data-mf-font]')) { const k = Object.keys(FONTS), c = pref().font || 'sch'; setPref({ font: k[(k.indexOf(c) + 1) % k.length] }); applyFont(); M.rr(); return; }
+  if (q('[data-mf-marks]')) { setPref({ marks: !pref().marks }); M.rr(); return; }
   if (q('[data-mf-tr]')) { setPref({ tr: !pref().tr }); M.rr(); return; }
   const v = q('[data-mf-v]'); if (v) { const g = parseInt(v.dataset.mfV, 10); M.sel = M.sel === g ? null : g; M.rr(); return; }
   if (q('#mf-play') && M.sel != null) { playG(M.sel); return; }
@@ -185,3 +191,12 @@ async function srcFor(url) {
   try { const c = await caches.open('dn-qaudio'); const r = await c.match(url); if (r) return URL.createObjectURL(await r.blob()); } catch (e) {}
   return url;
 }
+
+function applyFont() {
+  try {
+    const f = FONTS[pref().font || 'sch'] || FONTS.sch;
+    document.documentElement.style.setProperty('--qf', f[0]);
+    if (!document.getElementById('mf-fonts2')) { const l = document.createElement('link'); l.id = 'mf-fonts2'; l.rel = 'stylesheet'; l.href = './public/fonts/quran-fonts2.css'; document.head.appendChild(l); }
+  } catch (e) {}
+}
+applyFont();
