@@ -140,11 +140,12 @@ function playG(g) {
   const pr = pref();
   M.sel = g; M.playing = g;
   if (pos[0] !== pr.page) { setPref({ page: pos[0] }); syncLast(M.data.p[pos[0] - 1][0][0]); }
-  const a = new Audio('https://cdn.islamic.network/quran/audio/128/' + pr.reciter + '/' + g + '.mp3');
+  const a = new Audio();
+  const _u = 'https://cdn.islamic.network/quran/audio/64/' + pr.reciter + '/' + g + '.mp3';
   M.audio = a;
   a.onended = () => { if (g < 6236) playG(g + 1); else stopA(); };
   a.onerror = () => { stopA(); status('Recitation could not load. Check your internet connection.'); };
-  a.play().catch(() => {});
+  srcFor(_u).then(function (u) { if (M.audio === a) { a.src = u; a.play().catch(function () {}); } });
   if (M.rr) M.rr();
   setTimeout(() => { const el = document.querySelector('.mf-v.on'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 80);
 }
@@ -179,3 +180,8 @@ document.addEventListener('touchend', (e) => {
   const dx = e.changedTouches[0].clientX - tx0, dy = e.changedTouches[0].clientY - ty0;
   if (Math.abs(dx) > 70 && Math.abs(dy) < 50) goPage(pref().page + (dx > 0 ? 1 : -1));
 }, { passive: true });
+
+async function srcFor(url) {
+  try { const c = await caches.open('dn-qaudio'); const r = await c.match(url); if (r) return URL.createObjectURL(await r.blob()); } catch (e) {}
+  return url;
+}

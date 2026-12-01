@@ -1113,11 +1113,14 @@ function dnShowVerify(code) {
     if ((await dnSha(entered + '|' + dnPending.email)) !== dnPending.hash) { err('Wrong code. Attempts left: ' + (5 - dnPending.tries)); return; }
     const p = dnPending; dnPending = null;
     if (dnNameEmailTaken(p.name, p.email, null)) { d.remove(); return; }
+    const prog = dnRing();
     const np = await registerClientProfile({ name: p.name, email: p.email, pin: p.pin }, state.settings);
     const rc = await dnCloudPush(np);
-    if (!rc.ok) { try { await deleteProfileLocal(np.id); } catch (e1) {} err(rc.status === 409 ? 'This email is already registered.' : rc.status === 0 ? 'No internet. Connect and register again.' : 'Online database is not ready (' + rc.status + '). Contact the administrator.'); return; }
+    if (!rc.ok) { prog.close(); try { await deleteProfileLocal(np.id); } catch (e1) {} err(rc.status === 409 ? 'This email is already registered.' : rc.status === 0 ? 'No internet. Connect and register again.' : 'Online database is not ready (' + rc.status + '). Contact the administrator.'); return; }
     state.profiles.push(np);
     dnMarkUsed(p.email, p.name);
+    await prog.done();
+    try { localStorage.setItem('dn_tour_' + np.id, 'pending'); localStorage.setItem('dn_wn_v9', '1'); localStorage.removeItem('dn_regd'); } catch (e2) {}
     state.activeUser = np; state.isAuthenticated = true; state.dashTab = 'home'; state.errorMsg = '';
     d.remove();
     render();
@@ -2603,3 +2606,588 @@ render = function () {
   try { dnHubMount(); } catch (e) {}
   if (state.isAuthenticated && !dnWNdone) { dnWNdone = true; setTimeout(dnWhatsNew, 6500); }
 };
+
+/* dn-v10-pack: 3D login, terms, progress ring, tour, owner card, announcements, avatars, toolkit, offline audio */
+(function () {
+  if (document.getElementById('dn-v10-css')) return;
+  const s = document.createElement('style'); s.id = 'dn-v10-css';
+  s.textContent =
+    '.login-wrap{perspective:1100px}' +
+    '.login-wrap>.noor-glass-card,.login-wrap>.admin-glass-card{transform-style:preserve-3d;transition:transform .18s ease-out;border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -2px 6px rgba(0,0,0,.45),0 40px 70px -20px rgba(0,0,0,.7),0 18px 30px -10px var(--red-glow)}' +
+    '.login-wrap>.noor-glass-card{background-image:radial-gradient(120% 60% at 20% 0%,rgba(255,255,255,.2),transparent 55%),var(--glass-surface)}' +
+    '.login-wrap .logo-halo{transform:translateZ(46px);box-shadow:0 18px 30px rgba(0,0,0,.5),0 0 34px var(--red-glow)}' +
+    '.login-wrap h1{transform:translateZ(30px);text-shadow:0 3px 0 rgba(0,0,0,.4),0 10px 20px rgba(0,0,0,.4)}' +
+    '.login-wrap .btn-electric,.login-wrap .btn-gold{transform:translateZ(24px);box-shadow:0 6px 0 rgba(0,0,0,.4),0 16px 26px var(--red-glow)}' +
+    '.login-wrap .btn-electric:active,.login-wrap .btn-gold:active{transform:translateZ(8px) translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.4),0 6px 12px var(--red-glow)}' +
+    '.login-wrap .glass-input{box-shadow:inset 0 3px 8px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.14)}' +
+    '.dn-spin{animation:dnSpin 6s linear infinite}@keyframes dnSpin{to{transform:rotate(360deg)}}' +
+    '.dn-own{width:100%;max-width:min(94vw,520px);max-height:94vh;display:flex;flex-direction:column;gap:.8rem;padding:14px;border-radius:32px;overflow:auto;color:#fff;background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),rgba(14,16,28,.92);border:1px solid rgba(255,255,255,.3);box-shadow:0 30px 80px rgba(0,0,0,.6);animation:dnPop .3s ease}' +
+    '.dn-own-f{padding:6px;border-radius:30px;background:linear-gradient(135deg,#FFD700,#8a6a10,#fff3c4,#b8860b);box-shadow:0 10px 30px rgba(212,175,55,.35)}' +
+    '.dn-own-i{border-radius:24px;overflow:hidden;background:#000;display:flex}.dn-own-i img{width:100%;height:auto;max-height:44vh;object-fit:cover;object-position:center 20%;display:block}' +
+    '.dn-own-k{font-size:.62rem;letter-spacing:2px;color:#FFD700;font-weight:800}.dn-own-t{font-size:1.3rem;font-weight:900;margin:.2rem 0}.dn-own-m{font-size:.9rem;line-height:1.65;color:#dfe2ea}' +
+    '.dn-annc{padding:.7rem .8rem}.dn-ann-h{display:flex;align-items:center;gap:.5rem;font-size:.85rem}.dn-ann-ic{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--red)}' +
+    '.dn-ann-n{font-size:.62rem;font-weight:800;padding:.1rem .45rem;border-radius:2rem;background:rgba(255,255,255,.18)}' +
+    '.dn-ann-b{width:100%;margin-top:.6rem;display:flex;align-items:center;gap:.6rem;padding:.55rem;border-radius:20px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#fff;text-align:left;cursor:pointer}' +
+    '.dn-ann-b>span{flex:1;min-width:0}.dn-ann-b b{display:block;font-size:.84rem}.dn-ann-b span span{display:block;font-size:.7rem;color:#c9ccd6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.dn-ann-th{width:52px;height:52px;border-radius:14px;object-fit:cover;flex-shrink:0}' +
+    '.dn-annx{padding:.8rem;border-radius:22px;background:rgba(128,128,128,.12);border:1px solid var(--m-line);margin-bottom:.7rem}' +
+    '.dn-annx img{width:100%;max-height:42vh;object-fit:contain;border-radius:16px;background:rgba(0,0,0,.25);margin-bottom:.6rem}' +
+    '.dn-annx-t{font-size:1.05rem;font-weight:900;margin-bottom:.3rem}.dn-annx-m{font-size:.92rem;line-height:1.7;white-space:pre-wrap;color:var(--m-tx)}.dn-annx-d{font-size:.64rem;color:var(--m-sub);margin-top:.5rem}' +
+    '.dn-avimg{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}' +
+    '.dn-tl-r{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.55rem 0;border-bottom:1px solid rgba(128,128,128,.25);font-size:.82rem}' +
+    '.dn-tl-b{padding:.5rem .8rem;border-radius:.8rem;border:1px solid rgba(128,128,128,.45);background:rgba(128,128,128,.14);color:inherit;font-weight:800;font-size:.76rem;cursor:pointer}.dn-tl-b.on{background:var(--red);border-color:transparent;color:#fff}' +
+    '.dn-tl-f{display:grid;grid-template-columns:repeat(6,1fr);gap:.3rem;margin:.5rem 0}.dn-tl-f button{padding:.45rem 0;font-size:.7rem}' +
+    '.dn-tl-ar{direction:rtl;text-align:center;font-size:1.4rem;line-height:2;font-family:"Amiri Quran","Amiri",serif}' +
+    '#dn-tour-hl{position:fixed;border:2px solid #FFD700;border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 24px rgba(255,215,0,.5);pointer-events:none;z-index:100009;transition:all .25s}' +
+    '#dn-tour-tip{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:420px;z-index:100010;padding:16px;border-radius:26px;color:#fff;background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),rgba(14,16,28,.96);border:1px solid rgba(255,255,255,.3);box-shadow:0 20px 50px rgba(0,0,0,.6)}' +
+    '#dn-tour-tip b.t{font-size:1.02rem}#dn-tour-tip p{font-size:.84rem;line-height:1.6;color:#d7d9e0;margin:.4rem 0 .7rem}' +
+    '#dn-tour-tip .r{display:flex;gap:.4rem;align-items:center}#dn-tour-tip .r span{flex:1;font-size:.66rem;color:#aab}' +
+    '#dn-tour-tip button{padding:.55rem .9rem;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-weight:800;font-size:.76rem;cursor:pointer}#dn-tour-tip button.p{background:var(--red);border-color:transparent}';
+  document.head.appendChild(s);
+})();
+
+document.addEventListener('pointermove', (e) => {
+  const c = document.querySelector('.login-wrap>.noor-glass-card,.login-wrap>.admin-glass-card'); if (!c) return;
+  const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+  c.style.transform = 'rotateY(' + (x * 8).toFixed(2) + 'deg) rotateX(' + (-y * 8).toFixed(2) + 'deg)';
+}, { passive: true });
+['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { const c = document.querySelector('.login-wrap>.noor-glass-card,.login-wrap>.admin-glass-card'); if (c) c.style.transform = ''; }, { passive: true }));
+
+/* ---------- image helper ---------- */
+function dnImgFit(file, maxDim, maxBytes, sq) {
+  return new Promise(function (res, rej) {
+    const fr = new FileReader();
+    fr.onerror = function () { rej(new Error('read')); };
+    fr.onload = function () {
+      const im = new Image();
+      im.onerror = function () { rej(new Error('img')); };
+      im.onload = function () {
+        let sx = 0, sy = 0, sw = im.width, sh = im.height;
+        if (sq) { const m = Math.min(sw, sh); sx = Math.floor((sw - m) / 2); sy = Math.floor((sh - m) / 2); sw = m; sh = m; }
+        const sc = Math.min(1, maxDim / Math.max(sw, sh));
+        let w = Math.max(1, Math.round(sw * sc)), h = Math.max(1, Math.round(sh * sc)), q = 0.92, n = 0;
+        const c = document.createElement('canvas');
+        const draw = function () { c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, sx, sy, sw, sh, 0, 0, w, h); return c.toDataURL('image/jpeg', q); };
+        let out = draw();
+        while (out.length * 0.75 > maxBytes && n < 16) { if (q > 0.46) q -= 0.1; else { w = Math.round(w * 0.85); h = Math.round(h * 0.85); } out = draw(); n++; }
+        if (out.length * 0.75 > maxBytes) rej(new Error('big')); else res(out);
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+/* ---------- terms and conditions ---------- */
+const DN_TERMS = [
+  ['1. About DADA NOOR', 'DADA NOOR is a companion app for prayer times, Quran reading, reminders and daily worship tools. It is a helper, not a religious authority, and nothing in it is a fatwa.'],
+  ['2. Accuracy of times and direction', 'Prayer times are calculated from your location with a standard method and can differ by a few minutes from your local mosque. The Qibla compass depends on your phone sensor. Please confirm important times with your local mosque or authority.'],
+  ['3. Your account', 'Give your real name and a working email. One account is allowed for each email and each name. Keep your PIN secret. You are responsible for what happens under your account. The administrator may suspend, archive or delete accounts that break these terms.'],
+  ['4. Information we keep', 'We keep your name, email, your PIN in a scrambled form that the administrator can access, your profile picture if you add one, and your device type. For security we also record the IP address, approximate location and time of logins and account actions. Your settings and reminders are kept on your device and backed up online.'],
+  ['5. Permissions', 'The app may ask for notifications, location and motion sensors. These are used only for reminders, prayer times and the Qibla compass. You can turn them off in your phone settings at any time.'],
+  ['6. Good use', 'Do not misuse the app, share your account, try to break its security, or upload pictures or messages that are unlawful or harmful.'],
+  ['7. Messages from the administrator', 'The administrator may show announcements on your Home page. You can switch announcements off inside the app.'],
+  ['8. Internet and offline use', 'You need the internet once to create your account. After that, the app works offline. Reminders and the Adhan can only ring while the app is allowed to run on your phone, so we cannot guarantee them if your phone stops the app.'],
+  ['9. No guarantee', 'The app is provided as it is. We are not responsible for missed prayers, missed reminders or inaccurate times.'],
+  ['10. Changes', 'These terms may be updated. By choosing Agree you confirm that you have read and accepted them.']
+];
+function dnTerms() {
+  return new Promise(function (res) {
+    document.getElementById('dn-terms')?.remove();
+    const d = document.createElement('div'); d.id = 'dn-terms'; d.className = 'dn-modal'; d.style.zIndex = '100008';
+    d.innerHTML = '<div class="dn-modal-card" style="max-width:440px;display:flex;flex-direction:column;max-height:92vh;padding:20px 18px;"><div class="dn-ic">' + ico('shield', 28) + '</div><div class="dn-mt">Terms and Conditions</div><div class="dn-ms" style="font-size:.72rem;">Please read to the end to continue.</div>' +
+      '<div id="tm-sc" style="flex:1;min-height:0;overflow:auto;text-align:left;margin:.8rem 0;padding-right:.4rem;font-size:.8rem;line-height:1.65;">' + DN_TERMS.map(function (x) { return '<p style="margin-bottom:.7rem;"><b>' + x[0] + '</b><br>' + x[1] + '</p>'; }).join('') + '</div>' +
+      '<label id="tm-l" style="display:flex;gap:.5rem;align-items:flex-start;font-size:.78rem;text-align:left;opacity:.45;"><input type="checkbox" id="tm-c" disabled style="margin-top:.2rem"><span>I have read and I agree to the Terms and Conditions.</span></label>' +
+      '<div class="dn-row"><button class="dn-b ghost" id="tm-n">Cancel</button><button class="dn-b pri" id="tm-y" disabled style="opacity:.5">Agree and continue</button></div></div>';
+    document.body.appendChild(d);
+    const sc = d.querySelector('#tm-sc'), c = d.querySelector('#tm-c'), y = d.querySelector('#tm-y'), l = d.querySelector('#tm-l');
+    const chk = function () { if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 10) { c.disabled = false; l.style.opacity = '1'; } };
+    sc.addEventListener('scroll', chk); setTimeout(chk, 200);
+    c.onchange = function () { y.disabled = !c.checked; y.style.opacity = c.checked ? '1' : '.5'; };
+    d.querySelector('#tm-n').onclick = function () { d.remove(); res(false); };
+    y.onclick = function () { if (!c.checked) return; d.remove(); res(true); };
+  });
+}
+window.addEventListener('submit', async function (e) {
+  const f = e.target; if (!f || f.id !== 'client-reg-form') return;
+  if (window.__dnTermsOk) { window.__dnTermsOk = false; return; }
+  e.preventDefault(); e.stopImmediatePropagation();
+  const name = (document.getElementById('reg-name').value || '').trim(), email = (document.getElementById('reg-email').value || '').trim().toLowerCase(), pin = (document.getElementById('reg-pin').value || '').trim();
+  if (!navigator.onLine) return dnRegErr(f, 'Internet is required to create an account. Register once online, then the app works offline.');
+  if (name.length < 3) return dnRegErr(f, 'Enter your full name (at least 3 letters).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return dnRegErr(f, 'Enter a valid email address.');
+  if (!/^\d{4}$/.test(pin)) return dnRegErr(f, 'PIN must be exactly 4 digits.');
+  if (!(await dnTerms())) return;
+  try { dnAuditLog('terms_accepted', { email: email, name: name, detail: 'Terms v1 accepted' }); } catch (x) {}
+  window.__dnTermsOk = true;
+  try { f.requestSubmit(); } catch (x) { f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
+}, true);
+
+/* ---------- 22-second progress ring ---------- */
+function dnRing() {
+  document.getElementById('dn-ring')?.remove();
+  const d = document.createElement('div'); d.id = 'dn-ring'; d.className = 'dn-modal'; d.style.cssText = 'z-index:100010;background:rgba(5,5,8,.95)';
+  d.innerHTML = '<div style="text-align:center;color:#fff;width:100%;max-width:340px;"><div style="position:relative;width:210px;height:210px;margin:0 auto;">' +
+    '<svg class="dn-spin" viewBox="0 0 120 120" width="210" height="210" style="position:absolute;inset:0"><circle cx="60" cy="60" r="57" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.5" stroke-dasharray="3 7"/></svg>' +
+    '<svg viewBox="0 0 120 120" width="210" height="210" style="position:absolute;inset:0"><circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="8"/><circle id="rg-a" cx="60" cy="60" r="50" fill="none" stroke="#FF1744" stroke-width="8" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" transform="rotate(-90 60 60)"/></svg>' +
+    '<div id="rg-p" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:900;">0%</div></div>' +
+    '<div id="rg-t" style="font-size:1.15rem;font-weight:900;margin-top:1.2rem;">Creating your account</div><div id="rg-s" style="font-size:.78rem;color:#c9ccd6;margin-top:.4rem;">Please wait. Do not close the app.</div></div>';
+  document.body.appendChild(d);
+  const T0 = Date.now(), TOT = 22000, st = [['Creating your account', 'Setting up your profile'], ['Verifying your account', 'Checking your details securely'], ['Launching your dashboard', 'Almost ready']];
+  let fin = false, resolveDone = null;
+  const iv = setInterval(function () {
+    const a = d.querySelector('#rg-a'); if (!a) { clearInterval(iv); return; }
+    const el = Math.min(TOT, Date.now() - T0), p = el / TOT;
+    a.style.strokeDashoffset = String(314.16 * (1 - p)); a.style.stroke = 'hsl(' + Math.round(p * 140) + ',88%,58%)';
+    d.querySelector('#rg-p').textContent = Math.round(p * 100) + '%';
+    const i = Math.min(2, Math.floor(p * 3)); d.querySelector('#rg-t').textContent = st[i][0]; d.querySelector('#rg-s').textContent = st[i][1];
+    if (el >= TOT && !fin) { fin = true; clearInterval(iv); setTimeout(function () { d.remove(); if (resolveDone) resolveDone(); }, 500); }
+  }, 100);
+  setTimeout(function () { clearInterval(iv); d.remove(); }, 90000);
+  return { close: function () { clearInterval(iv); d.remove(); }, done: function () { return new Promise(function (r) { resolveDone = r; if (fin && !document.getElementById('dn-ring')) r(); }); } };
+}
+
+/* ---------- guided tour ---------- */
+const DN_TOUR_S = [
+  ['.dn-hero', 'Your home', 'Your name, the live clock, the date and the countdown to the next prayer.'],
+  ['#dn-hub', 'Daily Hub', 'Seven daily features in one card: verse, hadith, dhikr, occasions, prayer streak, Quran plan and good deeds. Tap the round icons.'],
+  ['#dn-nbar', 'Notifications', 'Open this card to see what is next and to control your alerts.'],
+  ['.dn-tiles', 'Your apps', 'Every part of DADA NOOR is one tap away from these icons.'],
+  ['.dn-tiles .dn-go[data-tab="prayers"]', 'Prayer Times', 'All five prayers for today, with alarms you can switch on or off.'],
+  ['.dn-tiles .dn-go[data-tab="quran"]', 'Holy Quran', 'Read page by page. It works offline, and you can save recitation for offline listening.'],
+  ['.dn-tiles .dn-go[data-tab="qibla"]', 'Qibla', 'A compass that points to the Kaaba.'],
+  ['.dn-tiles .dn-go[data-tab="reminders"]', 'Reminders', 'Make your own reminders and choose how often they repeat.'],
+  ['.dn-tiles .dn-go[data-tab="worship"]', 'Worship', 'Switch on fasting, Duha, Tahajjud and adhkar reminders.'],
+  ['.dn-tiles .dn-go[data-tab="tasbih"]', 'Tasbih', 'A counter for your dhikr.'],
+  ['.dn-tiles .dn-go[data-tab="report"]', 'Worship Report', 'Mark your prayers and print or save your report as a PDF.'],
+  ['.dn-tiles .dn-go[data-tab="tools"]', 'Toolkit', 'Qada tracker, Zakat calculator, fasting log, duas, journal and charity log.'],
+  ['.dn-tiles .dn-go[data-tab="profile"]', 'My Profile', 'Change your name, PIN and profile picture.'],
+  ['.nav-pill[data-tab="settings"]', 'Settings', 'Appearance, notifications and the offline center.'],
+  [null, 'You are ready', 'May Allah accept your worship. You can replay this tour any time from My Profile.']
+];
+let dnTourI = 0;
+function dnTourEnd() { document.getElementById('dn-tour')?.remove(); }
+function dnTourStart() {
+  const u = state.activeUser; if (u) { try { localStorage.setItem('dn_tour_' + u.id, 'done'); } catch (e) {} }
+  dnTourI = 0; if (state.dashTab !== 'home') { state.dashTab = 'home'; render(); }
+  setTimeout(dnTourShow, 500);
+}
+function dnTourShow() {
+  document.getElementById('dn-tour')?.remove();
+  while (dnTourI < DN_TOUR_S.length && DN_TOUR_S[dnTourI][0] && !document.querySelector(DN_TOUR_S[dnTourI][0])) dnTourI++;
+  if (dnTourI >= DN_TOUR_S.length) return;
+  const s = DN_TOUR_S[dnTourI], el = s[0] ? document.querySelector(s[0]) : null, n = DN_TOUR_S.length, last = dnTourI === n - 1;
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'auto' });
+  setTimeout(function () {
+    const root = document.createElement('div'); root.id = 'dn-tour';
+    let pos = 'top:' + Math.max(10, window.innerHeight / 2 - 100) + 'px;', hl = '';
+    const bl = '<div style="position:fixed;inset:0;z-index:100008;' + (el ? '' : 'background:rgba(0,0,0,.68);') + '"></div>';
+    if (el) {
+      const r = el.getBoundingClientRect();
+      hl = '<div id="dn-tour-hl" style="left:' + (r.left - 6) + 'px;top:' + (r.top - 6) + 'px;width:' + (r.width + 12) + 'px;height:' + (r.height + 12) + 'px;"></div>';
+      pos = (r.bottom + 12 + 210 < window.innerHeight) ? 'top:' + (r.bottom + 14) + 'px;' : 'bottom:' + (window.innerHeight - r.top + 14) + 'px;';
+    }
+    root.innerHTML = bl + hl + '<div id="dn-tour-tip" style="' + pos + '"><b class="t">' + dnEsc(s[1]) + '</b><p>' + dnEsc(s[2]) + '</p><div class="r"><span>Step ' + (dnTourI + 1) + ' of ' + n + '</span>' +
+      (last ? '' : '<button data-tour="skip">Skip</button>') + (dnTourI > 0 ? '<button data-tour="back">Back</button>' : '') + '<button class="p" data-tour="next">' + (last ? 'Finish' : 'Next') + '</button></div></div>';
+    document.body.appendChild(root);
+  }, 120);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-tour]'); if (!b) return;
+  const a = b.dataset.tour;
+  if (a === 'skip') dnTourEnd(); else if (a === 'back') { dnTourI = Math.max(0, dnTourI - 1); dnTourShow(); }
+  else { if (dnTourI >= DN_TOUR_S.length - 1) dnTourEnd(); else { dnTourI++; dnTourShow(); } }
+});
+function dnTourMaybe() {
+  const u = state.activeUser; if (!u || u.role === 'superadmin') return;
+  try { if (localStorage.getItem('dn_tour_' + u.id) !== 'pending') return; } catch (e) { return; }
+  if (document.getElementById('dn-own') || document.getElementById('dn-gate')) return;
+  setTimeout(dnTourStart, 600);
+}
+
+/* ---------- owner welcome card ---------- */
+const DN_WMSG = [
+  'Welcome back to DADA NOOR. May Allah fill your day with blessings, ease and light.',
+  'A small deed done with sincerity is beloved to Allah. Start today with your prayer on time.',
+  'Take a moment today to read a few verses of the Quran. Even one page brings peace.',
+  'May Allah accept your fasting, your prayers and your every good intention.',
+  'Remember Allah often today. Your tasbih, your adhkar and your reminders are ready for you.',
+  'Be kind to your family and your neighbours today. Good character is part of faith.',
+  'Thank you for being part of this community. May Allah keep your heart steady and grateful.'
+];
+function dnOwnerShow(force) {
+  try {
+    const u = state.activeUser; if (!u || u.role === 'superadmin') return;
+    const k = 'dn_own_' + u.id + '_' + dn9Key(new Date());
+    if (!force && localStorage.getItem(k)) return;
+    localStorage.setItem(k, '1');
+    document.getElementById('dn-own')?.remove();
+    const nm = String(u.name || '').trim().split(' ')[0] || 'dear friend';
+    const d = document.createElement('div'); d.id = 'dn-own'; d.className = 'dn-modal'; d.style.zIndex = '100007';
+    d.innerHTML = '<div class="dn-own"><div class="dn-own-f"><div class="dn-own-i"><img alt="" src="./public/owner.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'./public/owner.jpg\'}else{this.parentNode.parentNode.style.display=\'none\'}"></div></div>' +
+      '<div><div class="dn-own-k">A MESSAGE FROM THE OWNER</div><div class="dn-own-t">Assalamu Alaikum, ' + dnEsc(nm) + '</div><div class="dn-own-m">' + dnEsc(DN_WMSG[dn9Day() % DN_WMSG.length]) + '</div></div>' +
+      '<button class="dn-b pri" id="dn-own-x" style="width:100%;">Close</button></div>';
+    document.body.appendChild(d);
+    d.querySelector('#dn-own-x').onclick = function () { d.remove(); dnTourMaybe(); };
+  } catch (e) {}
+}
+const _dnSW10 = dnShowWelcome;
+dnShowWelcome = function () {
+  const u = state.activeUser;
+  if (u && u.role !== 'superadmin') { dnOwnerShow(false); dnTourMaybe(); return; }
+  _dnSW10();
+};
+
+/* ---------- avatars ---------- */
+const dnAvMap = {};
+const dnAvKey = (u) => 'dn_av_' + String((u && u.email) || '').toLowerCase();
+function dnAvOf(u) { try { return localStorage.getItem(dnAvKey(u)) || dnAvMap[String(u.email).toLowerCase()] || ''; } catch (e) { return ''; } }
+async function dnAvPush(u, val) {
+  const e = String(u.email).toLowerCase(); let ok = false;
+  if (u.role === 'superadmin') ok = (await cloudPutSettings('avatar:' + e, { a: val })).ok;
+  else ok = (await dnRest('dn_profiles?email=eq.' + encodeURIComponent(e), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ avatar: val }) })).ok;
+  dnW('dn_avs_' + e, ok && val ? 1 : 0); return ok;
+}
+async function dnAvPull() {
+  const u = state.activeUser; if (!u || !navigator.onLine) return;
+  const e = String(u.email).toLowerCase(); let av = null, got = false;
+  if (u.role === 'superadmin') { const r = await cloudGetSettings('avatar:' + e); if (r.ok) { got = true; av = (r.row && r.row.data && r.row.data.a) || null; } }
+  else { const r = await dnRest('dn_profiles?select=avatar&email=eq.' + encodeURIComponent(e) + '&limit=1'); if (r.ok && Array.isArray(r.body)) { got = true; av = (r.body[0] && r.body[0].avatar) || null; } }
+  if (!got) return;
+  let loc = null; try { loc = localStorage.getItem(dnAvKey(u)); } catch (x) {}
+  if (av && av.indexOf('data:image/') === 0) { try { localStorage.setItem(dnAvKey(u), av); } catch (x) {} dnW('dn_avs_' + e, 1); }
+  else if (loc) { if (dnJ('dn_avs_' + e, 0) === 1) { try { localStorage.removeItem(dnAvKey(u)); } catch (x) {} dnW('dn_avs_' + e, 0); } else await dnAvPush(u, loc); }
+}
+function dnAvatarApply() {
+  if (!state.isAuthenticated || !state.activeUser) return;
+  const av = dnAvOf(state.activeUser); if (!av || av.indexOf('data:image/') !== 0) return;
+  document.querySelectorAll('.dn-avatar').forEach(function (el) { el.innerHTML = '<img class="dn-avimg" alt="" src="' + av + '">'; });
+  const pv = document.getElementById('av-prev'); if (pv) pv.innerHTML = '<img class="dn-avimg" alt="" src="' + av + '">';
+}
+function dnProfileExtra() {
+  document.getElementById('dn-pfx')?.remove();
+  if (!state.isAuthenticated || state.dashTab !== 'profile') return;
+  const col = document.querySelector('main > div'); if (!col) return;
+  const u = state.activeUser, adm = u.role === 'superadmin', av = dnAvOf(u);
+  const el = document.createElement('div'); el.id = 'dn-pfx'; el.className = 'noor-glass-card';
+  el.innerHTML = '<div style="display:flex;align-items:center;gap:.9rem;"><div id="av-prev" class="dn-avatar" style="width:72px;height:72px;font-size:1.8rem;">' + dnEsc(String(u.name || '?').trim().charAt(0).toUpperCase()) + '</div><div style="flex:1;"><div style="font-weight:900;">Profile picture</div><div style="font-size:.7rem;opacity:.7;">Maximum ' + (adm ? '2 MB' : '200 KB') + '. Bigger pictures are shrunk to fit.</div></div></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.7rem;"><label class="dn-cm-chip" style="text-align:center;display:block;">Upload picture<input id="av-file" type="file" accept="image/*" hidden></label><button class="dn-cm-chip" data-av-rm' + (av ? '' : ' disabled') + '>Remove picture</button></div>' +
+    (adm ? '' : '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.4rem;"><button class="dn-cm-chip" data-tour-go>Take the tour</button><button class="dn-cm-chip" data-own-go>Welcome card</button></div>');
+  col.insertAdjacentElement('afterbegin', el);
+}
+document.addEventListener('change', async function (e) {
+  if (!e.target || e.target.id !== 'av-file') return;
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !state.activeUser) return;
+  if (!/^image\//.test(f.type)) { UI.toast('Choose an image file'); return; }
+  const adm = state.activeUser.role === 'superadmin';
+  try {
+    const d = await dnImgFit(f, adm ? 900 : 320, adm ? 2 * 1048576 : 204800, true);
+    try { localStorage.setItem(dnAvKey(state.activeUser), d); } catch (x) { UI.toast('Not enough storage for this picture'); return; }
+    await dnAvPush(state.activeUser, d); UI.toast('Picture updated'); render();
+  } catch (x) { UI.toast('Could not use this picture. Try another one.'); }
+});
+document.addEventListener('click', async function (e) {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  if (q('[data-av-rm]') && state.activeUser) {
+    try { localStorage.removeItem(dnAvKey(state.activeUser)); } catch (x) {}
+    await dnAvPush(state.activeUser, null); UI.toast('Picture removed'); render(); return;
+  }
+  if (q('[data-tour-go]')) { dnTourStart(); return; }
+  if (q('[data-own-go]')) { dnOwnerShow(true); return; }
+  const rm = q('[data-cm-avrm]');
+  if (rm) {
+    const p = (state.profiles || []).find(function (x) { return x.id === rm.dataset.cmAvrm; }); if (!p) return;
+    const em = String(p.email).toLowerCase();
+    const r = await dnRest('dn_profiles?email=eq.' + encodeURIComponent(em), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ avatar: null }) });
+    if (r.ok) { delete dnAvMap[em]; rm.remove(); UI.toast('Picture removed'); dnCmMount(); } else UI.toast('Could not remove. Check your internet.');
+  }
+});
+let dnAvAllAt = 0;
+async function dnAvAll() {
+  if (!navigator.onLine || Date.now() - dnAvAllAt < 30000) { dnCmAvPaint(); return; }
+  dnAvAllAt = Date.now();
+  const r = await dnRest('dn_profiles?select=email,avatar&avatar=not.is.null&limit=500');
+  if (r.ok && Array.isArray(r.body)) r.body.forEach(function (x) { dnAvMap[String(x.email).toLowerCase()] = x.avatar; });
+  dnCmAvPaint();
+}
+function dnCmAvPaint() {
+  document.querySelectorAll('.dn-cm-row').forEach(function (b) {
+    const p = (state.profiles || []).find(function (x) { return x.id === b.dataset.cmOpen; });
+    const av = p && dnAvMap[String(p.email).toLowerCase()], el = b.querySelector('.dn-cm-av');
+    if (av && el && av.indexOf('data:image/') === 0) el.innerHTML = '<img class="dn-avimg" alt="" src="' + av + '">';
+  });
+}
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'dn-cm-q') dnCmAvPaint(); });
+const _dnCmOpen10 = dnCmOpen;
+dnCmOpen = function (id) {
+  _dnCmOpen10(id);
+  try {
+    const p = (state.profiles || []).find(function (x) { return x.id === id; }), sh = document.getElementById('dn-cm-sheet'); if (!p || !sh) return;
+    const av = dnAvMap[String(p.email).toLowerCase()];
+    if (av && av.indexOf('data:image/') === 0) {
+      const a = sh.querySelector('.dn-cm-av'); if (a) a.innerHTML = '<img class="dn-avimg" alt="" src="' + av + '">';
+      const cl = sh.querySelector('[data-cm-close]'); if (cl) cl.insertAdjacentHTML('beforebegin', '<button class="dn-cm-act" data-cm-avrm="' + dnEsc(p.id) + '" style="background:linear-gradient(135deg,#6b7280,#374151);">Remove profile picture</button>');
+    }
+  } catch (e) {}
+};
+
+/* ---------- announcements (clients) ---------- */
+const dnAnnOn = () => { try { return localStorage.getItem('dn_ann_on') !== '0'; } catch (e) { return true; } };
+function dnAnnLive() { const n = Date.now(); return dnJ('dn_ann', []).filter(function (x) { return x && x.active !== false && (!x.expires_at || Date.parse(x.expires_at) > n); }); }
+const dnImgOk = (s) => typeof s === 'string' && s.indexOf('data:image/') === 0;
+function dnAnnMount() {
+  document.getElementById('dn-ann')?.remove();
+  if (!state.isAuthenticated || state.dashTab !== 'home' || !state.activeUser || state.activeUser.role === 'superadmin') return;
+  const live = dnAnnLive(); if (!live.length) return;
+  const on = dnAnnOn(), m = live[0];
+  const el = document.createElement('div'); el.id = 'dn-ann'; el.className = 'dn-hubcard dn-annc';
+  el.innerHTML = '<div class="dn-ann-h"><span class="dn-ann-ic">' + ico('bell', 17) + '</span><b>Announcements</b><span class="dn-ann-n">' + live.length + '</span><button class="dn-nb-tg' + (on ? ' on' : '') + '" data-ann-t style="margin-left:auto;padding:.35rem .6rem;"><span>' + (on ? 'On' : 'Off') + '</span><i></i></button></div>' +
+    (on ? '<button class="dn-ann-b" data-ann-open>' + (dnImgOk(m.image) ? '<img class="dn-ann-th" alt="" src="' + m.image + '">' : '') + '<span><b>' + dnEsc(m.title || 'New message') + '</b><span>' + dnEsc(String(m.body || '').replace(/\s+/g, ' ').slice(0, 90)) + '</span></span>' + ico('chevR', 16) + '</button>' : '');
+  const anchor = document.getElementById('dn-hub') || document.querySelector('main .dn-hero'); if (anchor) anchor.insertAdjacentElement('afterend', el);
+}
+function dnAnnCard(m) {
+  const link = (m.link && /^https?:\/\//i.test(m.link)) ? '<a href="' + dnEsc(m.link) + '" target="_blank" rel="noopener noreferrer" class="dn-b pri" style="display:block;text-align:center;text-decoration:none;margin-top:.6rem;">' + dnEsc(m.link_label || 'Open link') + '</a>' : '';
+  return '<div class="dn-annx">' + (dnImgOk(m.image) ? '<img alt="" src="' + m.image + '">' : '') + '<div class="dn-annx-t">' + dnEsc(m.title || '') + '</div><div class="dn-annx-m">' + dnEsc(m.body || '') + '</div>' + link +
+    '<div class="dn-annx-d">' + new Date(m.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) + (m.expires_at ? '  |  until ' + new Date(m.expires_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '') + '</div></div>';
+}
+function dnAnnOpen() {
+  document.getElementById('dn-annm')?.remove();
+  const d = document.createElement('div'); d.id = 'dn-annm'; d.className = 'dn-modal'; d.style.zIndex = '100006';
+  d.innerHTML = '<div class="dn-modal-card" style="max-width:460px;text-align:left;padding:18px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;"><div class="dn-mt" style="margin:0;">Announcements</div><button class="dn-b ghost" data-annm-x style="padding:.4rem .8rem;">Close</button></div>' + dnAnnLive().map(dnAnnCard).join('') + '</div>';
+  d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-annm-x]')) d.remove(); });
+  document.body.appendChild(d);
+}
+let dnAnnBusy = false;
+async function dnAnnPoll() {
+  if (dnAnnBusy || !navigator.onLine || !state.activeUser || state.activeUser.role === 'superadmin') return;
+  dnAnnBusy = true;
+  try {
+    const r = await dnRest('dn_messages?select=*&active=eq.true&order=created_at.desc&limit=20');
+    if (r.ok && Array.isArray(r.body)) {
+      const prev = JSON.stringify(dnJ('dn_ann', [])); dnW('dn_ann', r.body);
+      const seen = dnJ('dn_annseen', null), ids = r.body.map(function (x) { return x.id; });
+      if (seen === null) dnW('dn_annseen', ids);
+      else {
+        if (dnAnnOn()) r.body.filter(function (x) { return seen.indexOf(x.id) < 0 && (!x.expires_at || Date.parse(x.expires_at) > Date.now()); }).forEach(function (x) { notifyReminder('New message: ' + (x.title || 'DADA NOOR'), String(x.body || '').slice(0, 120)); try { dnLog('New message: ' + (x.title || ''), x.body || ''); } catch (e) {} });
+        dnW('dn_annseen', ids.concat(seen).slice(0, 100));
+      }
+      if (prev !== JSON.stringify(r.body) && !document.getElementById('dn-annm')) dnAnnMount();
+    }
+  } catch (e) {} finally { dnAnnBusy = false; }
+}
+setInterval(dnAnnPoll, 20000);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') dnAnnPoll(); });
+document.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  if (q('[data-ann-t]')) { try { localStorage.setItem('dn_ann_on', dnAnnOn() ? '0' : '1'); } catch (x) {} dnAnnMount(); return; }
+  if (q('[data-ann-open]')) dnAnnOpen();
+});
+
+/* ---------- Message Center (Super Administrator) ---------- */
+let dnMcD = { title: '', body: '', link: '', label: '', dur: '86400', img: '' }, dnMcRows = [];
+function dnMcList() {
+  const l = document.getElementById('mc-list'); if (!l) return;
+  const n = Date.now();
+  l.innerHTML = dnMcRows.length ? dnMcRows.map(function (m) {
+    const exp = m.expires_at && Date.parse(m.expires_at) <= n, st = !m.active ? ['Off', '#8b93a7'] : exp ? ['Expired', '#f59e0b'] : ['Live', '#1fb868'];
+    return '<div class="dn-au-r"><div class="dn-au-t"><b style="font-size:.82rem;">' + dnEsc(m.title || '(no title)') + '</b><span class="dn-cm-bd" style="color:' + st[1] + '">' + st[0] + '</span></div><div class="dn-au-s">' + dnEsc(String(m.body || '').slice(0, 80)) + '</div><div class="dn-au-s">' + (m.expires_at ? 'Until ' + new Date(m.expires_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : 'No end time') + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.4rem;"><button class="dn-cm-chip" data-mc-tg="' + m.id + '">' + (m.active ? 'Turn off' : 'Turn on') + '</button><button class="dn-cm-chip" data-mc-del="' + m.id + '">Delete</button></div></div>';
+  }).join('') : '<div style="font-size:.78rem;opacity:.7;text-align:center;padding:.5rem;">No messages yet.</div>';
+}
+async function dnMcLoad() { const r = await dnRest('dn_messages?select=*&order=created_at.desc&limit=30'); if (r.ok && Array.isArray(r.body)) { dnMcRows = r.body; dnMcList(); } else { const s = document.getElementById('mc-st'); if (s) s.textContent = r.status === 404 ? 'Messages table missing. Run the SQL in Supabase once.' : 'Could not load messages.'; } }
+function dnMcMount() {
+  document.getElementById('dn-mc')?.remove();
+  if (!state.isAuthenticated || !state.activeUser || state.activeUser.role !== 'superadmin' || state.dashTab !== 'settings') return;
+  const main = document.querySelector('main'); if (!main) return;
+  const D = dnMcD, el = document.createElement('div'); el.id = 'dn-mc'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
+  const durs = [['3600', '1 hour'], ['21600', '6 hours'], ['86400', '1 day'], ['259200', '3 days'], ['604800', '7 days'], ['2592000', '30 days'], ['0', 'Until I turn it off']];
+  el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">Message Center</h3><div style="font-size:.7rem;opacity:.7;margin:.3rem 0 .7rem;">Post a message that every client sees on their Home page.</div>' +
+    '<input class="dn-cm-s" id="mc-title" maxlength="80" placeholder="Title" value="' + dnEsc(D.title) + '">' +
+    '<textarea class="dn-cm-s" id="mc-body" rows="5" maxlength="1500" placeholder="Message text" style="resize:vertical;">' + dnEsc(D.body) + '</textarea>' +
+    '<div id="mc-pv">' + (D.img ? '<img alt="" src="' + D.img + '" style="width:100%;max-height:30vh;object-fit:contain;border-radius:14px;margin-bottom:.4rem;">' : '') + '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-bottom:.5rem;"><label class="dn-cm-chip" style="text-align:center;display:block;">Add picture<input id="mc-img" type="file" accept="image/*" hidden></label><button class="dn-cm-chip" data-mc-noimg>Remove picture</button></div>' +
+    '<input class="dn-cm-s" id="mc-link" placeholder="Link (https://...) optional" value="' + dnEsc(D.link) + '"><input class="dn-cm-s" id="mc-label" maxlength="40" placeholder="Button text, e.g. Read more" value="' + dnEsc(D.label) + '">' +
+    '<select class="dn-cm-s" id="mc-dur" style="background:#111;">' + durs.map(function (x) { return '<option value="' + x[0] + '"' + (D.dur === x[0] ? ' selected' : '') + '>Show for: ' + x[1] + '</option>'; }).join('') + '</select>' +
+    '<button class="dn-cm-chip on" id="mc-post" style="width:100%;padding:.8rem;">Post message</button><div id="mc-st" style="font-size:.7rem;opacity:.8;margin:.5rem 0;"></div><div id="mc-list"></div>';
+  main.insertBefore(el, document.getElementById('dn-cm') || main.children[1] || null);
+  dnMcList(); dnMcLoad();
+}
+document.addEventListener('input', (e) => { const id = e.target && e.target.id; const m = { 'mc-title': 'title', 'mc-body': 'body', 'mc-link': 'link', 'mc-label': 'label' }; if (m[id]) dnMcD[m[id]] = e.target.value; });
+document.addEventListener('change', async (e) => {
+  if (!e.target) return;
+  if (e.target.id === 'mc-dur') dnMcD.dur = e.target.value;
+  if (e.target.id === 'mc-img') {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { dnMcD.img = await dnImgFit(f, 1000, 300000, false); const pv = document.getElementById('mc-pv'); if (pv) pv.innerHTML = '<img alt="" src="' + dnMcD.img + '" style="width:100%;max-height:30vh;object-fit:contain;border-radius:14px;margin-bottom:.4rem;">'; }
+    catch (x) { UI.toast('Could not use this picture'); }
+  }
+});
+document.addEventListener('click', async (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s), st = (m) => { const s = document.getElementById('mc-st'); if (s) s.textContent = m; };
+  if (q('[data-mc-noimg]')) { dnMcD.img = ''; const pv = document.getElementById('mc-pv'); if (pv) pv.innerHTML = ''; return; }
+  if (q('#mc-post')) {
+    const D = dnMcD, title = D.title.trim(), body = D.body.trim(), link = D.link.trim();
+    if (!title && !body && !D.img) { st('Add a title, text or a picture first.'); return; }
+    if (link && !/^https?:\/\//i.test(link)) { st('The link must start with https://'); return; }
+    if (!navigator.onLine) { st('Connect to the internet to post.'); return; }
+    st('Posting...');
+    const r = await dnRest('dn_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify([{ title: title || null, body: body || null, image: D.img || null, link: link || null, link_label: D.label.trim() || null, expires_at: D.dur !== '0' ? new Date(Date.now() + parseInt(D.dur, 10) * 1000).toISOString() : null, active: true, by_email: state.activeUser.email }]) });
+    if (r.ok) { dnMcD = { title: '', body: '', link: '', label: '', dur: D.dur, img: '' }; UI.toast('Message posted'); dnMcMount(); }
+    else st(r.status === 404 ? 'Messages table missing. Run the SQL in Supabase once.' : 'Could not post (' + (r.status || 'offline') + ').');
+    return;
+  }
+  const tg = q('[data-mc-tg]');
+  if (tg) { const m = dnMcRows.find(function (x) { return String(x.id) === tg.dataset.mcTg; }); if (!m) return; const r = await dnRest('dn_messages?id=eq.' + m.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ active: !m.active }) }); if (r.ok) { m.active = !m.active; dnMcList(); UI.toast(m.active ? 'Message is live' : 'Message turned off'); } else st('Could not change it.'); return; }
+  const dl = q('[data-mc-del]');
+  if (dl) { if (!await UI.confirmCard({ title: 'Delete this message?', message: 'Clients will stop seeing it.', confirmText: 'Delete', danger: true })) return; const r = await dnRest('dn_messages?id=eq.' + dl.dataset.mcDel, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); if (r.ok) { dnMcRows = dnMcRows.filter(function (x) { return String(x.id) !== dl.dataset.mcDel; }); dnMcList(); UI.toast('Message deleted'); } else st('Could not delete.'); }
+});
+
+/* ---------- Toolkit ---------- */
+const DN_TOOLS = [['qada', 'Qada'], ['zakat', 'Zakat'], ['fast', 'Fasting'], ['dua', 'Duas'], ['journal', 'Journal'], ['charity', 'Charity']];
+let dnToolK = dnJ('dn_toolk', 'qada');
+const DN_DUA = [
+  ['Before eating', 'بِسْمِ ٱللَّهِ', 'Bismillah', 'In the name of Allah'],
+  ['After eating', 'ٱلْحَمْدُ لِلَّهِ ٱلَّذِي أَطْعَمَنَا وَسَقَانَا وَجَعَلَنَا مُسْلِمِينَ', 'Alhamdu lillahil ladhi at-amana wa saqana wa ja-alana muslimin', 'Praise be to Allah who fed us, gave us drink and made us Muslims'],
+  ['Before sleeping', 'بِاسْمِكَ ٱللَّهُمَّ أَمُوتُ وَأَحْيَا', 'Bismika Allahumma amutu wa ahya', 'In Your name, O Allah, I die and I live'],
+  ['On waking up', 'ٱلْحَمْدُ لِلَّهِ ٱلَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ ٱلنُّشُورُ', 'Alhamdu lillahil ladhi ahyana ba-da ma amatana wa ilayhin nushur', 'Praise be to Allah who gave us life after death, and to Him is the return'],
+  ['Leaving the home', 'بِسْمِ ٱللَّهِ تَوَكَّلْتُ عَلَى ٱللَّهِ وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِٱللَّهِ', 'Bismillah tawakkaltu alallah wa la hawla wa la quwwata illa billah', 'In the name of Allah, I trust in Allah, there is no power or strength except with Allah'],
+  ['When travelling', 'سُبْحَانَ ٱلَّذِي سَخَّرَ لَنَا هَٰذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَىٰ رَبِّنَا لَمُنقَلِبُونَ', 'Subhanal ladhi sakhkhara lana hadha wa ma kunna lahu muqrinin wa inna ila rabbina lamunqalibun', 'Glory to Him who subjected this to us, and we could not have done it ourselves. To our Lord we shall return'],
+  ['In distress', 'لَا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ ٱلظَّالِمِينَ', 'La ilaha illa anta subhanaka inni kuntu minaz zalimin', 'There is no god but You, glory to You, I was among the wrongdoers']
+];
+const dnToolsPage = () => '<div style="display:flex;flex-direction:column;gap:1.1rem;"><div class="noor-glass-card"><h3 style="font-size:1rem;font-weight:900;">Islamic Toolkit</h3><div style="font-size:.72rem;opacity:.7;margin:.2rem 0 .7rem;">Six everyday tools. Everything stays on your phone and works offline.</div><div class="dn-cm-chips" style="grid-template-columns:repeat(3,1fr);">' + DN_TOOLS.map(function (x) { return '<button class="dn-cm-chip' + (dnToolK === x[0] ? ' on' : '') + '" data-tl="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="dn-tl-p"></div></div></div>';
+const _dnPage10 = dnPage;
+dnPage = function (tab, sch) { if (tab === 'tools') return dnToolsPage(); return _dnPage10(tab, sch); };
+function dnHYear() { try { const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric' }).formatToParts(new Date()); return (p.find(function (x) { return x.type === 'year'; }) || {}).value || 'x'; } catch (e) { return 'x'; } }
+const dnNum = (v) => parseFloat(v) || 0;
+function dnZakatRes() {
+  const z = dnJ('dn_zakat', {}), assets = dnNum(z.cash) + dnNum(z.gold) + dnNum(z.silver) + dnNum(z.inv) - dnNum(z.debt), nisab = 85 * dnNum(z.gp);
+  if (!dnNum(z.gp)) return 'Enter the current price of 1 gram of gold to see the nisab.';
+  const f = function (n) { return n.toLocaleString(undefined, { maximumFractionDigits: 2 }); };
+  return 'Net wealth: <b>' + f(assets) + '</b><br>Nisab (85 g of gold): <b>' + f(nisab) + '</b><br>' + (assets >= nisab ? 'Zakat due (2.5%): <b style="font-size:1.2rem;">' + f(assets * 0.025) + '</b>' : 'Your wealth is below the nisab, so zakat is not due now.');
+}
+function dnToolHtml() {
+  const k = dnToolK, inp = 'class="dn-cm-s"';
+  if (k === 'qada') {
+    const q = dnJ('dn_qada', {}), PR = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']; let tot = 0;
+    const rows = PR.map(function (p) { tot += q[p] || 0; return '<div class="dn-tl-r"><b>' + t(p) + '</b><span style="display:flex;gap:.4rem;align-items:center;"><button class="dn-tl-b" data-qd="' + p + ':-1">-</button><b style="min-width:2.4rem;text-align:center;">' + (q[p] || 0) + '</b><button class="dn-tl-b on" data-qd="' + p + ':1">+</button></span></div>'; }).join('');
+    return '<div style="font-size:.74rem;opacity:.75;margin-bottom:.4rem;">Keep count of missed prayers you still owe. Tap - each time you make one up.</div>' + rows + '<div class="dn-tl-r"><b>Total owed</b><b style="font-size:1.1rem;">' + tot + '</b></div>';
+  }
+  if (k === 'zakat') {
+    const z = dnJ('dn_zakat', {}), f = function (id, l) { return '<label style="font-size:.7rem;opacity:.75;">' + l + '</label><input ' + inp + ' inputmode="decimal" id="zk-' + id + '" value="' + dnEsc(z[id] || '') + '" placeholder="0">'; };
+    return f('gp', 'Price of 1 gram of gold (your currency)') + f('cash', 'Cash and savings') + f('gold', 'Value of gold you own') + f('silver', 'Value of silver you own') + f('inv', 'Business goods and investments') + f('debt', 'Debts you owe now') + '<div id="zk-res" style="padding:.7rem;border-radius:1rem;background:rgba(128,128,128,.14);font-size:.82rem;line-height:1.7;">' + dnZakatRes() + '</div><div style="font-size:.64rem;opacity:.65;margin-top:.5rem;">Zakat is due after a full lunar year of owning wealth above the nisab. Scholars differ on details, so confirm with a trusted scholar.</div>';
+  }
+  if (k === 'fast') {
+    const key = 'dn_fast_r_' + dnHYear(), r = dnJ(key, []), cnt = r.filter(Boolean).length, qf = dnJ('dn_fast_q', 0), sk = 'dn_fast_s_' + new Date().getFullYear() + '-' + (new Date().getMonth() + 1), sf = dnJ(sk, 0);
+    let g = ''; for (let i = 0; i < 30; i++) g += '<button class="dn-tl-b' + (r[i] ? ' on' : '') + '" data-fr="' + i + '">' + (i + 1) + '</button>';
+    const ctr = function (id, l, v) { return '<div class="dn-tl-r"><b>' + l + '</b><span style="display:flex;gap:.4rem;align-items:center;"><button class="dn-tl-b" data-fc="' + id + ':-1">-</button><b style="min-width:2rem;text-align:center;">' + v + '</b><button class="dn-tl-b on" data-fc="' + id + ':1">+</button></span></div>'; };
+    return '<div style="font-size:.74rem;opacity:.75;">Ramadan this year: <b>' + cnt + '</b> of 30 days. Tap a day you fasted.</div><div class="dn-tl-f">' + g + '</div>' + ctr('q', 'Qada fasts still owed', qf) + ctr('s', 'Sunnah fasts this month', sf);
+  }
+  if (k === 'dua') return '<div style="max-height:58vh;overflow:auto;">' + DN_DUA.map(function (d) { return '<div class="dn-annx"><b style="font-size:.86rem;">' + d[0] + '</b><div class="dn-tl-ar">' + d[1] + '</div><div style="font-size:.76rem;font-style:italic;opacity:.85;">' + dnEsc(d[2]) + '</div><div style="font-size:.78rem;margin-top:.3rem;">' + dnEsc(d[3]) + '</div></div>'; }).join('') + '<div style="font-size:.64rem;opacity:.65;">Please check the wording against a trusted source before you memorise it.</div></div>';
+  if (k === 'journal') {
+    const j = dnJ('dn_journal', []);
+    return '<textarea ' + inp + ' id="jn-t" rows="4" maxlength="800" placeholder="What are you grateful for today?" style="resize:vertical;"></textarea><button class="dn-cm-chip on" data-jn-add style="width:100%;padding:.7rem;margin-bottom:.6rem;">Save entry</button><div style="max-height:44vh;overflow:auto;">' +
+      (j.length ? j.slice(0, 20).map(function (x, i) { return '<div class="dn-annx"><div class="dn-annx-m" style="font-size:.84rem;">' + dnEsc(x.txt) + '</div><div class="dn-annx-d">' + new Date(x.t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) + '  |  <a href="#" data-jn-del="' + i + '" style="color:var(--red);">Delete</a></div></div>'; }).join('') : '<div style="font-size:.78rem;opacity:.7;text-align:center;">No entries yet.</div>') + '</div>';
+  }
+  const c = dnJ('dn_charity', []), mo = new Date().getFullYear() + '-' + new Date().getMonth(), tot = c.filter(function (x) { const d = new Date(x.t); return d.getFullYear() + '-' + d.getMonth() === mo; }).reduce(function (a, x) { return a + (x.amt || 0); }, 0);
+  return '<div class="dn-tl-r"><b>Given this month</b><b style="font-size:1.1rem;">' + tot.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '</b></div><input ' + inp + ' id="ch-a" inputmode="decimal" placeholder="Amount" style="margin-top:.5rem;"><input ' + inp + ' id="ch-n" maxlength="60" placeholder="Note (optional)"><button class="dn-cm-chip on" data-ch-add style="width:100%;padding:.7rem;margin-bottom:.5rem;">Add to log</button><div style="max-height:36vh;overflow:auto;">' +
+    c.slice(0, 20).map(function (x, i) { return '<div class="dn-tl-r"><span>' + dnEsc(x.note || 'Charity') + '<br><span style="font-size:.64rem;opacity:.65;">' + new Date(x.t).toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</span></span><span><b>' + (x.amt || 0).toLocaleString() + '</b> <a href="#" data-ch-del="' + i + '" style="color:var(--red);font-size:.7rem;">x</a></span></div>'; }).join('') + '</div>';
+}
+function dnToolPaint() {
+  const p = document.getElementById('dn-tl-p'); if (!p) return;
+  p.innerHTML = dnToolHtml();
+  document.querySelectorAll('[data-tl]').forEach(function (b) { b.classList.toggle('on', b.dataset.tl === dnToolK); });
+}
+function dnTileTools() {
+  if (!state.isAuthenticated || state.dashTab !== 'home') return;
+  const g = document.querySelector('.dn-tiles > div'); if (!g || g.querySelector('[data-tab="tools"]')) return;
+  g.insertAdjacentHTML('beforeend', '<button class="dn-go" data-tab="tools" style="display:flex;flex-direction:column;align-items:center;gap:0.5rem;padding:0.9rem 0.4rem;border-radius:1.2rem;background:rgba(255,255,255,0.05);border:1px solid rgba(192,192,192,0.25);color:#fff;cursor:pointer;"><span style="width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,rgba(255,23,68,0.35),rgba(8,8,8,0.8));border:1px solid rgba(255,23,68,0.55);">' + ico('shield', 22) + '</span><span style="font-size:0.72rem;font-weight:800;">Toolkit</span></button>');
+}
+document.addEventListener('input', (e) => {
+  const id = e.target && e.target.id; if (!id || id.indexOf('zk-') !== 0) return;
+  const z = dnJ('dn_zakat', {}); z[id.slice(3)] = e.target.value; dnW('dn_zakat', z);
+  const r = document.getElementById('zk-res'); if (r) r.innerHTML = dnZakatRes();
+});
+document.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  const tl = q('[data-tl]'); if (tl) { dnToolK = tl.dataset.tl; dnW('dn_toolk', dnToolK); dnToolPaint(); return; }
+  const qd = q('[data-qd]'); if (qd) { const a = qd.dataset.qd.split(':'), o = dnJ('dn_qada', {}); o[a[0]] = Math.max(0, (o[a[0]] || 0) + parseInt(a[1], 10)); dnW('dn_qada', o); dnToolPaint(); return; }
+  const fr = q('[data-fr]'); if (fr) { const key = 'dn_fast_r_' + dnHYear(), r = dnJ(key, []); r[parseInt(fr.dataset.fr, 10)] = !r[parseInt(fr.dataset.fr, 10)]; dnW(key, r); dnToolPaint(); return; }
+  const fc = q('[data-fc]'); if (fc) { const a = fc.dataset.fc.split(':'), d = parseInt(a[1], 10), key = a[0] === 'q' ? 'dn_fast_q' : 'dn_fast_s_' + new Date().getFullYear() + '-' + (new Date().getMonth() + 1); dnW(key, Math.max(0, dnJ(key, 0) + d)); dnToolPaint(); return; }
+  if (q('[data-jn-add]')) { const t0 = (document.getElementById('jn-t').value || '').trim(); if (!t0) return; const j = dnJ('dn_journal', []); j.unshift({ t: Date.now(), txt: t0 }); dnW('dn_journal', j.slice(0, 100)); dnToolPaint(); UI.toast('Saved'); return; }
+  const jd = q('[data-jn-del]'); if (jd) { e.preventDefault(); const j = dnJ('dn_journal', []); j.splice(parseInt(jd.dataset.jnDel, 10), 1); dnW('dn_journal', j); dnToolPaint(); return; }
+  if (q('[data-ch-add]')) { const a = dnNum(document.getElementById('ch-a').value); if (a <= 0) { UI.toast('Enter an amount'); return; } const c = dnJ('dn_charity', []); c.unshift({ t: Date.now(), amt: a, note: (document.getElementById('ch-n').value || '').trim() }); dnW('dn_charity', c.slice(0, 200)); dnToolPaint(); UI.toast('Added'); return; }
+  const cd = q('[data-ch-del]'); if (cd) { e.preventDefault(); const c = dnJ('dn_charity', []); c.splice(parseInt(cd.dataset.chDel, 10), 1); dnW('dn_charity', c); dnToolPaint(); }
+});
+
+/* ---------- offline Quran recitation ---------- */
+let dnAudStop = false, dnAudBusy = false;
+function dnQuranDl() {
+  document.getElementById('dn-qdl')?.remove();
+  if (!state.isAuthenticated || state.dashTab !== 'quran') return;
+  const pg = document.getElementById('mf-page'); if (!pg || !pg.previousElementSibling) return;
+  const el = document.createElement('div'); el.id = 'dn-qdl'; el.className = 'noor-glass-card';
+  el.innerHTML = '<div style="font-weight:900;font-size:.9rem;margin-bottom:.2rem;">Offline recitation</div><div style="font-size:.68rem;opacity:.7;margin-bottom:.6rem;">Save the recitation of your chosen reciter, then it plays with no internet.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;"><button class="dn-cm-chip" data-qd-page>Save this page</button><button class="dn-cm-chip" data-qd-surah>Save this surah</button></div><div id="dn-qdl-s" style="font-size:.68rem;opacity:.8;margin-top:.5rem;"></div>';
+  pg.previousElementSibling.insertAdjacentElement('afterend', el);
+}
+let dnQdP = null, dnQdD = null;
+function dnQdLoad() { if (dnQdP) return dnQdP; dnQdP = fetch('./public/quran/mushaf.json').then(function (r) { return r.json(); }).then(function (j) { dnQdD = j; }).catch(function () { dnQdP = null; }); return dnQdP; }
+async function dnAudRun(ids) {
+  const st = function (m) { const e = document.getElementById('dn-qdl-s'); if (e) e.textContent = m; };
+  if (dnAudBusy) { dnAudStop = true; st('Stopping...'); return; }
+  if (!navigator.onLine) { st('Connect to the internet to save recitation.'); return; }
+  dnAudBusy = true; dnAudStop = false;
+  const rec = dnJ('dn_mushaf', {}).reciter || 'ar.alafasy'; let done = 0, fail = 0, i = 0;
+  try {
+    const c = await caches.open('dn-qaudio');
+    const work = async function () {
+      while (i < ids.length && !dnAudStop) {
+        const g = ids[i++], u = 'https://cdn.islamic.network/quran/audio/64/' + rec + '/' + g + '.mp3';
+        try { if (!(await c.match(u))) { const r = await fetch(u); if (!r.ok) throw new Error('x'); await c.put(u, new Response(await r.blob(), { headers: { 'Content-Type': 'audio/mpeg' } })); } done++; } catch (e) { fail++; }
+        st('Saved ' + done + ' of ' + ids.length + (fail ? ' (' + fail + ' failed)' : '') + '. Tap a save button again to stop.');
+      }
+    };
+    await Promise.all([work(), work(), work()]);
+  } catch (e) { fail = ids.length; }
+  dnAudBusy = false;
+  st(dnAudStop ? 'Stopped. ' + done + ' saved.' : (fail ? 'Finished with ' + fail + ' failed. Check your internet and run again.' : 'All ' + done + ' verses are saved for offline listening.'));
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+}
+document.addEventListener('click', async (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  const isP = q('[data-qd-page]'), isS = q('[data-qd-surah]'); if (!isP && !isS) return;
+  await dnQdLoad(); if (!dnQdD) return;
+  const pg = Math.min(604, Math.max(1, dnJ('dn_mushaf', {}).page || 1)), verses = dnQdD.p[pg - 1];
+  if (isP) { dnAudRun(verses.map(function (a) { return a[2]; })); return; }
+  const s0 = verses[0][0], ids = []; dnQdD.p.forEach(function (p) { p.forEach(function (a) { if (a[0] === s0) ids.push(a[2]); }); });
+  dnAudRun(ids);
+});
+
+/* ---------- stay on the same page, including the login screen ---------- */
+const DN_AUI = 'dn_authui';
+function dnUiSave() { if (!state.isAuthenticated && state.settings) dnW(DN_AUI, { m: state.portalMode, c: state.clientTab }); }
+(function () {
+  let hasSess = false; try { hasSess = !!localStorage.getItem('dn_session'); } catch (e) {}
+  if (hasSess) return;
+  const sv = dnJ(DN_AUI, null); if (!sv) return;
+  let n = 0; const iv = setInterval(function () {
+    n++;
+    if (state.settings && state.profiles) { clearInterval(iv); if (!state.isAuthenticated && (sv.m !== state.portalMode || sv.c !== state.clientTab)) { state.portalMode = sv.m || 'client'; state.clientTab = sv.c || state.clientTab; render(); } }
+    else if (n > 100) clearInterval(iv);
+  }, 100);
+})();
+document.addEventListener('input', (e) => { const id = e.target && e.target.id; if (id === 'reg-name' || id === 'reg-email') { const d = dnJ('dn_regd', {}); d[id] = e.target.value; dnW('dn_regd', d); } });
+function dnDraftRestore() { if (state.isAuthenticated) return; const d = dnJ('dn_regd', {}); ['reg-name', 'reg-email'].forEach(function (id) { const el = document.getElementById(id); if (el && !el.value && d[id]) el.value = d[id]; }); }
+
+/* ---------- wiring ---------- */
+let dnAvPulled = null, dnAnnFirst = null;
+function dnV10Post() {
+  dnUiSave(); dnDraftRestore();
+  if (!state.isAuthenticated || !state.activeUser) return;
+  const id = state.activeUser.id;
+  if (dnAvPulled !== id) { dnAvPulled = id; dnAvPull().then(dnAvatarApply).catch(function () {}); }
+  if (dnAnnFirst !== id) { dnAnnFirst = id; setTimeout(dnAnnPoll, 1500); }
+  dnTileTools(); dnAnnMount(); dnAvatarApply(); dnProfileExtra(); dnToolPaint(); dnMcMount(); dnQuranDl();
+  if (state.activeUser.role === 'superadmin' && state.dashTab === 'settings') { dnAvAll(); dnSettingsAcc(); }
+}
+const _dnRender10 = render;
+render = function () { _dnRender10(); try { dnV10Post(); } catch (e) {} };

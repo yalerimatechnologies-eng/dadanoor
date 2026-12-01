@@ -1,12 +1,12 @@
-const CACHE = 'dn-v1796072597';
-const CORE = ["./", "./index.html", "./manifest.json", "./src/app.js", "./src/cloud.js", "./src/cloudUi.js", "./src/compass.js", "./src/dashboardViews.js", "./src/db.js", "./src/i18n.js", "./src/icons.js", "./src/icons2.js", "./src/install.js", "./src/mushaf.js", "./src/notifCard.js", "./src/notify.js", "./src/pages.js", "./src/prayerEngine.js", "./src/quran2.js", "./src/report.js", "./src/soundAndSync.js", "./src/theme.js", "./src/ui.js", "./public/dadanoor.png", "./public/manifest.json", "./public/audio/alaqsa.mp3", "./public/audio/fajr.mp3", "./public/audio/madina.mp3", "./public/audio/makkah.mp3", "./public/quran/mushaf.json", "./public/quran/quran.json", "./public/fonts/014e5e373bef.woff2", "./public/fonts/0bf419550c9f.woff2", "./public/fonts/202e96cd7287.woff2", "./public/fonts/5ed9bd83f2a7.woff2", "./public/fonts/64a948bf1bc3.woff2", "./public/fonts/967a6925cf99.woff2", "./public/fonts/b2ed8126498d.woff2", "./public/fonts/c86e17b43231.woff2", "./public/fonts/quran-fonts.css"];
+const CACHE = 'dn-v1796099084';
+const CORE = ["./", "./index.html", "./manifest.json", "./src/app.js", "./src/cloud.js", "./src/cloudUi.js", "./src/compass.js", "./src/dashboardViews.js", "./src/db.js", "./src/i18n.js", "./src/icons.js", "./src/icons2.js", "./src/install.js", "./src/mushaf.js", "./src/notifCard.js", "./src/notify.js", "./src/pages.js", "./src/prayerEngine.js", "./src/quran2.js", "./src/report.js", "./src/soundAndSync.js", "./src/theme.js", "./src/ui.js", "./public/dadanoor.png", "./public/favicon.png", "./public/icon-192.png", "./public/icon-512.png", "./public/icon-maskable-512.png", "./public/manifest.json", "./public/owner.jpg", "./public/owner.webp", "./public/audio/alaqsa.mp3", "./public/audio/fajr.mp3", "./public/audio/madina.mp3", "./public/audio/makkah.mp3", "./public/quran/mushaf.json", "./public/quran/quran.json", "./public/fonts/014e5e373bef.woff2", "./public/fonts/0bf419550c9f.woff2", "./public/fonts/202e96cd7287.woff2", "./public/fonts/5ed9bd83f2a7.woff2", "./public/fonts/64a948bf1bc3.woff2", "./public/fonts/967a6925cf99.woff2", "./public/fonts/b2ed8126498d.woff2", "./public/fonts/c86e17b43231.woff2", "./public/fonts/quran-fonts.css"];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE && !['dn-flags', 'dn-quran', 'dn-fonts'].includes(x)).map(x => caches.delete(x)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE && !['dn-flags', 'dn-quran', 'dn-fonts', 'dn-qaudio'].includes(x)).map(x => caches.delete(x)))).then(() => self.clients.claim()));
 });
 
 async function audioFast(req) {
