@@ -5,37 +5,70 @@ on:
     branches: [main]
     paths: ['src/**', 'public/**', 'index.html', 'sw.js', 'native/**', 'scripts/**', 'capacitor.config.json', 'package.json', '.github/workflows/android.yml']
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      KEYSTORE_FILE: ${{ github.workspace }}/android/app/release.jks
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      HAS_KEY: ${{ secrets.KEYSTORE_B64 != '' }}
+      HAS_FB: ${{ secrets.FIREBASE_TOKEN != '' && secrets.FIREBASE_APP_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - name: Install
+      - name: Install tools
+        run: sudo apt-get update -y && sudo apt-get install -y imagemagick
+      - name: Install packages
         run: npm install --no-audit --no-fund
       - name: Build web files
         run: node scripts/build-www.mjs
       - name: Create Android project
-        run: |
-          npx cap add android
-          npx cap sync android
+        run: npx cap add android && npx cap sync android
+      - name: Decode signing key
+        if: env.HAS_KEY == 'true'
+        run: echo "$KEYSTORE_B64" | base64 -d > android/app/release.jks
+      - name: Native code, manifest, SDK, version, signing
+        run: python3 scripts/android-patch.py
       - name: Round launcher icon from the DADA NOOR logo
         run: |
+          ICON=public/icon-round-512.png; [ -f "$ICON" ] || ICON=public/icon-512.png
           R=android/app/src/main/res
           rm -f $R/mipmap-anydpi-v26/ic_launcher.xml $R/mipmap-anydpi-v26/ic_launcher_round.xml
           for d in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
             set -- $d
-            convert public/icon-round-512.png -resize ${2}x${2} $R/mipmap-$1/ic_launcher.png
+            convert "$ICON" -resize ${2}x${2} $R/mipmap-$1/ic_launcher.png
             cp $R/mipmap-$1/ic_launcher.png $R/mipmap-$1/ic_launcher_round.png
             rm -f $R/mipmap-$1/ic_launcher_foreground.png
           done
-      - name: Show SDK levels
-        run: grep -rE "minSdkVersion|targetSdkVersion|compileSdkVersion" android/variables.gradle
+      - name: SDK levels used
+        run: grep -E "minSdkVersion|targetSdkVersion|compileSdkVersion" android/variables.gradle
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug --no-daemon
+      - name: Build signed release APK and AAB
+        if: env.HAS_KEY == 'true'
+        run: cd android && ./gradlew assembleRelease bundleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: dadanoor-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          name: dadanoor-release
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+      - name: Firebase App Distribution
+        if: env.HAS_FB == 'true'
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1)
+          [ -z "$APK" ] && APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)
+          npx --yes firebase-tools@latest appdistribution:distribute "$APK" --app "${{ secrets.FIREBASE_APP_ID }}" --groups "testers" --release-notes "Build ${{ github.run_number }} (${{ github.sha }})"

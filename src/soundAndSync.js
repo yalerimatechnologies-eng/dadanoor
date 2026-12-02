@@ -160,6 +160,7 @@ export async function fetchLiveAlAdhanTimings(lat, lng, methodCode = 4) {
 }
 
 export function evaluateAlarms(schedule, settings, now, onTrigger) {
+  if (window.__DN_NATIVE) return;
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
   const curH = now.getHours();
   const curM = now.getMinutes();

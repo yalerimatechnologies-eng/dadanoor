@@ -3390,3 +3390,139 @@ render = function () {
   } catch (e) {}
   _dnRender13();
 };
+
+/* dn-v15-native: native Android prayer alarms, Adhan service, setup screen */
+const DN_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+let DN_PA = null;
+try { if (DN_NATIVE) DN_PA = window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('PrayerAlarm') : window.Capacitor.Plugins.PrayerAlarm; } catch (e) { DN_PA = null; }
+if (DN_PA) window.__DN_NATIVE = true;
+const DN_SND = { makkah_ali_mulla: 'makkah.mp3', madinah_nabawi: 'madina.mp3', makkah_fajr: 'fajr.mp3', al_aqsa: 'alaqsa.mp3' };
+
+function dnNativePlan() {
+  const S = state.settings; if (!S) return [];
+  const cfg = notifCfg(S), out = [], now = Date.now();
+  let n = 1000;
+  const vol = Math.min(1, Math.max(0.2, (S.alarmVolume || 1.6) / 1.6));
+  const snd = DN_SND[S.selectedSound] || 'makkah.mp3';
+  for (let d = 0; d < 7; d++) {
+    const day = new Date(now + d * 864e5);
+    const sch = computePrayers(S.lat, S.lng, day, S.method, S.asrMethod, S.adjustments);
+    sch.list.forEach(function (p) {
+      const at = p.time.getTime(), name = t(p.key), tm = fmt(p.time);
+      const v = { prayer: name, time: tm, minutes: 0, location: S.locationName };
+      if (cfg.perPrayer[p.key] !== false) {
+        cfg.preMins.forEach(function (m) {
+          const a2 = at - m * 60000;
+          if (a2 > now + 5000) out.push({ id: ++n, at: a2, adhan: false, title: fillTpl(cfg.preTitleTpl, Object.assign({}, v, { minutes: m })), body: fillTpl(cfg.preBodyTpl, Object.assign({}, v, { minutes: m })) });
+        });
+      }
+      if (at > now + 5000 && S.alarms && S.alarms[p.key]) {
+        const isAdhan = p.key !== 'sunrise';
+        out.push({ id: ++n, at: at, adhan: isAdhan, sound: p.key === 'fajr' ? 'fajr.mp3' : snd, vol: vol, title: isAdhan ? fillTpl(cfg.titleTpl, v) : name, body: isAdhan ? fillTpl(cfg.bodyTpl, v) : 'The sun has risen at ' + tm + '.' });
+      }
+    });
+    const ds = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, 1);
+    try {
+      P.dnAgenda(S, sch, ds, t).filter(function (x) { return x.kind === 'task' && x.time.getTime() > now + 5000; }).forEach(function (x) {
+        out.push({ id: ++n, at: x.time.getTime(), adhan: false, title: x.label, body: 'It is time for ' + x.label + ' (' + fmt(x.time) + ').' });
+      });
+    } catch (e) { }
+    (S.customReminders || []).forEach(function (r) {
+      if (!r.enabled) return;
+      const dow = day.getDay();
+      if (r.days === 'weekdays' && (dow === 0 || dow === 6)) return;
+      if (r.days === 'weekends' && dow !== 0 && dow !== 6) return;
+      const hm = String(r.time || '').split(':').map(Number);
+      if (isNaN(hm[0]) || isNaN(hm[1])) return;
+      const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hm[0], hm[1], 0).getTime();
+      if (at > now + 5000) out.push({ id: ++n, at: at, adhan: false, title: r.title, body: 'Your reminder for ' + fmt(new Date(at)) + '.' });
+    });
+  }
+  out.sort(function (a, b) { return a.at - b.at; });
+  return out.slice(0, 280);
+}
+let dnNSig = '';
+async function dnNativeSync(force) {
+  if (!DN_PA || !state.settings) return;
+  try {
+    const plan = dnNativePlan();
+    const sig = JSON.stringify(plan.map(function (p) { return [p.at, p.title, p.adhan, p.sound]; }));
+    if (!force && sig === dnNSig) return;
+    const r = await DN_PA.schedule({ alarms: plan });
+    dnNSig = sig;
+    try { localStorage.setItem('dn_nsync', JSON.stringify({ at: Date.now(), n: r.count })); } catch (e) { }
+  } catch (e) { }
+}
+if (DN_PA) {
+  setTimeout(function () { dnNativeSync(true); }, 3000);
+  setInterval(function () { dnNativeSync(false); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') dnNativeSync(false); });
+}
+
+const DN_TIPS = [
+  [/xiaomi|redmi|poco/i, 'Xiaomi, Redmi, POCO: Settings > Apps > Manage apps > DADA NOOR > turn on Autostart, and set Battery saver to No restrictions.'],
+  [/tecno|infinix|itel/i, 'Tecno, Infinix, itel: open Phone Master or Phone Manager, allow DADA NOOR under Auto-start, and set its battery usage to No restrictions.'],
+  [/samsung/i, 'Samsung: Settings > Apps > DADA NOOR > Battery > Unrestricted. In Battery > Background usage limits, remove DADA NOOR from Sleeping apps.'],
+  [/oppo|realme|oneplus/i, 'Oppo, Realme, OnePlus: Settings > Apps > DADA NOOR > turn on Auto-launch, and set Battery usage to Allow background activity.'],
+  [/vivo|iqoo/i, 'Vivo, iQOO: Settings > Battery > Background power consumption > allow DADA NOOR, and turn on Autostart for it.']
+];
+async function dnNativeOpen() {
+  if (!DN_PA) return;
+  document.getElementById('dn-nat')?.remove();
+  const d = document.createElement('div'); d.id = 'dn-nat'; d.className = 'dn-modal'; d.style.zIndex = '100020';
+  document.body.appendChild(d);
+  const paint = async function () {
+    let s = {}; try { s = await DN_PA.status(); } catch (e) { }
+    let sy = {}; try { sy = JSON.parse(localStorage.getItem('dn_nsync') || '{}'); } catch (e) { }
+    const row = function (k, ok, extra) { return '<div class="dn-cm-kv"><span>' + k + '</span><span style="color:' + (ok ? '#1fb868' : '#FF1744') + '">' + (ok ? 'Ready' : 'Needs action') + (extra ? ' | ' + dnEsc(extra) : '') + '</span></div>'; };
+    const tip = (DN_TIPS.find(function (x) { return x[0].test(s.manufacturer || ''); }) || [0, 'Open the battery settings for DADA NOOR and allow it to run in the background without restrictions. Menu names differ by phone.'])[1];
+    d.innerHTML = '<div class="dn-modal-card" style="max-width:420px;text-align:left;max-height:92vh;overflow:auto;"><div class="dn-mt" style="text-align:center">Prayer alarm setup</div>' +
+      '<div class="dn-ms" style="text-align:center;font-size:.76rem;">Android rings these alarms even when the app is closed. ' + dnEsc((s.manufacturer || '') + ' ' + (s.model || '') + ', Android SDK ' + (s.sdk || '?')) + '</div>' +
+      '<div style="margin:.7rem 0;">' + row('Notifications allowed', !!s.notifications) + row('Battery unrestricted', !!s.batteryUnrestricted) + row('Alarms scheduled', (s.scheduled || 0) > 0, (s.scheduled || 0) + (s.next ? ', next ' + new Date(s.next).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '')) + '</div>' +
+      '<div class="dn-steps" style="font-size:.72rem;">' + dnEsc(tip) + '</div>' +
+      '<div style="display:grid;gap:.4rem;margin-top:.6rem;">' +
+      '<button class="dn-b pri" data-nat="notif">1. Allow notifications</button>' +
+      '<button class="dn-b ghost" data-nat="battery">2. Battery settings</button>' +
+      '<button class="dn-b ghost" data-nat="appset">App settings (alarms, notifications)</button>' +
+      '<button class="dn-b ghost" data-nat="sync">Re-schedule prayer alarms</button>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;"><button class="dn-b ghost" data-nat="test">Test Adhan</button><button class="dn-b ghost" data-nat="stop">Stop</button></div>' +
+      '<button class="dn-b pri" data-nat="close">Done</button></div></div>';
+  };
+  d.addEventListener('click', async function (e) {
+    const b = e.target.closest('[data-nat]'); if (!b) return;
+    const a = b.dataset.nat, S = state.settings || {};
+    try {
+      if (a === 'notif') { await DN_PA.requestNotifications(); setTimeout(paint, 1500); }
+      else if (a === 'battery') await DN_PA.openBatterySettings();
+      else if (a === 'appset') await DN_PA.openAppSettings();
+      else if (a === 'sync') { await dnNativeSync(true); paint(); }
+      else if (a === 'test') await DN_PA.playNow({ sound: DN_SND[S.selectedSound] || 'makkah.mp3', vol: Math.min(1, (S.alarmVolume || 1.6) / 1.6), title: 'DADA NOOR Adhan test', body: 'Tap Stop Adhan to end the test.' });
+      else if (a === 'stop') await DN_PA.stopAdhan();
+      else if (a === 'close') { try { localStorage.setItem('dn_nat_setup', '1'); } catch (x) { } d.remove(); }
+    } catch (x) { }
+  });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && document.getElementById('dn-nat')) paint(); });
+  paint();
+}
+document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-nat-open]')) dnNativeOpen(); });
+function dnNativeCardMount() {
+  document.getElementById('dn-nat-card')?.remove();
+  if (!DN_PA || !state.isAuthenticated || state.dashTab !== 'settings') return;
+  const main = document.querySelector('main'); if (!main) return;
+  const el = document.createElement('div'); el.id = 'dn-nat-card'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
+  el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">Prayer alarms (Android)</h3><p style="font-size:.74rem;opacity:.75;margin:.4rem 0 .7rem;">Native alarms that ring with the app closed. Check permissions and battery settings, and test the Adhan.</p><button class="dn-cm-chip" data-nat-open style="width:100%;">Open alarm setup and test</button>';
+  main.insertBefore(el, main.children[1] || null);
+  try { dnSettingsAcc(); } catch (e) { }
+}
+let dnNatFirst = false;
+const _dnRender15 = render;
+render = function () {
+  _dnRender15();
+  try { dnNativeCardMount(); } catch (e) { }
+  try {
+    if (DN_PA && state.isAuthenticated && !dnNatFirst) {
+      dnNatFirst = true;
+      if (!localStorage.getItem('dn_nat_setup')) setTimeout(function () { if (!document.getElementById('dn-nat')) dnNativeOpen(); }, 2500);
+    }
+  } catch (e) { }
+};
