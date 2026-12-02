@@ -1,0 +1,12 @@
+{
+  "name": "dada-noor-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Capacitor wrapper build for DADA NOOR. The website itself has no build step.",
+  "scripts": { "www": "node scripts/build-www.mjs" },
+  "dependencies": {
+    "@capacitor/android": "7.4.3",
+    "@capacitor/cli": "7.4.3",
+    "@capacitor/core": "7.4.3"
+  }
+}

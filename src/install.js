@@ -21,7 +21,7 @@ async function click() {
 }
 function ensure() {
   const old = document.getElementById('dn-install-bar');
-  if (standalone() || done || !document.body) { if (old) old.remove(); document.documentElement.classList.remove('dn-has-ib'); return; }
+  if ((window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || standalone() || done || !document.body) { if (old) old.remove(); document.documentElement.classList.remove('dn-has-ib'); return; }
   if (old) return;
   if (!document.getElementById('dn-ib-css')) { const s = document.createElement('style'); s.id = 'dn-ib-css'; s.textContent = 'html.dn-has-ib body{padding-bottom:86px}'; document.head.appendChild(s); }
   document.documentElement.classList.add('dn-has-ib');

@@ -1,0 +1,7 @@
+{
+  "appId": "com.yalerima.dadanoor",
+  "appName": "DADA NOOR",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}

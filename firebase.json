@@ -10,7 +10,15 @@
       "dn_check.py",
       ".github/**",
       "release.sh",
-      "dn_check2.py"
+      "dn_check2.py",
+      "package.json",
+      "package-lock.json",
+      "capacitor.config.json",
+      "scripts/**",
+      "native/**",
+      "www/**",
+      "android/**",
+      "node_modules/**"
     ],
     "headers": [
       {
