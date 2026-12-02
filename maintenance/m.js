@@ -25,6 +25,87 @@ const SP = {}; DN_SCHEMA.forEach(function (p) { SP[p.id] = p; });
 const sp = (id) => ({ id: id, t: SP[id].title, i: SP[id].icon, s: SP[id] });
 const PAGES = [{ id: 'overview', t: 'Overview', i: 'home' }, sp('brand'), sp('colors'), sp('type'), sp('shape'), sp('login'), sp('tiles'), sp('widgets'), sp('content'), sp('notify'), sp('accounts'), sp('maint'), sp('updates'),
   { id: 'clients', t: 'Clients', i: 'users' }, { id: 'messages', t: 'Messages', i: 'msg' }, { id: 'audit', t: 'Audit Log', i: 'list' }, sp('css'), { id: 'history', t: 'History & Backup', i: 'clock' }, { id: 'security', t: 'Security', i: 'shield' }, { id: 'health', t: 'Health', i: 'heart' }];
+Object.assign(IC, {
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  chevR: '<path d="M9 18l6-6-6-6"/>',
+  vol: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+  volx: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/>'
+});
+DN_SCHEMA.forEach(function (s) {
+  if (!PAGES.some(function (p) { return p.id === s.id; })) {
+    const at = PAGES.findIndex(function (p) { return p.id === 'clients'; });
+    PAGES.splice(at < 0 ? PAGES.length : at, 0, { id: s.id, t: s.title, i: s.icon, s: s });
+  }
+});
+const NAVG = [['Dashboard', ['overview']], ['Look & Feel', ['brand', 'colors', 'type', 'type2', 'shape', 'effects', 'panels', 'controls']],
+  ['Home & Menus', ['widgets', 'tiles', 'hero', 'tiles2', 'nav2', 'notifbar']], ['Screens', ['login', 'content', 'labels', 'dialogs', 'overlays', 'reports', 'adminlook']],
+  ['Behaviour', ['notify', 'accounts', 'maint', 'updates']], ['People & Data', ['clients', 'messages', 'audit']], ['System', ['css', 'history', 'security', 'health']]];
+function modCount(p) { if (!p.s) return 0; return p.s.fields.filter(function (f) { return S.cfg[f.k] !== undefined && S.cfg[f.k] !== DEF[f.k]; }).length; }
+function pageHit(p, q) { return !q || p.t.toLowerCase().indexOf(q) >= 0 || (p.s && p.s.fields.some(function (f) { return f.l.toLowerCase().indexOf(q) >= 0; })); }
+function enhanceNav(active) {
+  const nv = $('#nv'); if (!nv) return;
+  if (!$('#nsq')) { const w = document.createElement('div'); w.className = 'nsr'; w.innerHTML = ic('search', 16) + '<input id="nsq" placeholder="Search pages or settings  ( / )" autocomplete="off">'; nv.parentNode.insertBefore(w, nv); }
+  const q = ($('#nsq').value || '').trim().toLowerCase();
+  let shut = {}; try { shut = JSON.parse(localStorage.getItem('dn_mm_shut') || '{}'); } catch (e) {}
+  const used = {}; NAVG.forEach(function (g) { g[1].forEach(function (id) { used[id] = 1; }); });
+  const groups = NAVG.map(function (g) { return [g[0], g[1].map(function (id) { return PAGES.find(function (p) { return p.id === id; }); }).filter(Boolean)]; });
+  const rest = PAGES.filter(function (p) { return !used[p.id]; }); if (rest.length) groups.push(['More', rest]);
+  nv.innerHTML = groups.map(function (g) {
+    const it = g[1].filter(function (p) { return pageHit(p, q); }); if (!it.length) return '';
+    return '<div class="ng' + (!q && shut[g[0]] ? ' shut' : '') + '"><button class="ngh" data-g="' + esc(g[0]) + '">' + esc(g[0]) + '<i>' + ic('chevR', 14) + '</i></button><div class="ngl">' +
+      it.map(function (p) { const n = modCount(p); return '<a href="#/' + p.id + '" data-p="' + p.id + '" class="' + (p.id === active ? 'on' : '') + '">' + ic(p.i, 18) + '<span>' + esc(p.t) + '</span>' + (n ? '<em class="nbd">' + n + '</em>' : '') + '</a>'; }).join('') + '</div></div>';
+  }).join('') || '<div class="em" style="color:#8e99c4">No page matches</div>';
+  sndBtn();
+}
+function skelPage() {
+  let r = ''; for (let i = 0; i < 7; i++) r += '<div class="skr"><div><div class="sk l"></div><div class="sk s"></div></div><div class="sk b"></div><div class="sk c"></div></div>';
+  return '<div class="ph"><div class="sk h"></div><div class="sk" style="height:12px;width:55%"></div></div><div class="cd">' + r + '</div>';
+}
+function skel() {
+  let n = ''; for (let i = 0; i < 9; i++) n += '<div class="sk" style="height:36px;margin:8px 4px"></div>';
+  document.getElementById('app').innerHTML = '<div class="sh"><aside class="sd sdk"><div class="sb"><div class="sk" style="width:40px;height:40px;border-radius:12px"></div><div style="flex:1"><div class="sk l" style="width:70%"></div><div class="sk s"></div></div></div><div style="padding:12px">' + n + '</div></aside><div class="mn"><header class="tp"><div class="sk" style="height:22px;width:180px"></div></header><main id="main">' + skelPage() + '</main></div></div>';
+}
+function pbar() { let b = document.getElementById('pbar'); if (b) b.remove(); b = document.createElement('div'); b.id = 'pbar'; document.body.appendChild(b); setTimeout(function () { b.remove(); }, 750); }
+let AC = null;
+function sndOn() { try { return localStorage.getItem('dn_mm_snd') !== '0'; } catch (e) { return true; } }
+function chime(kind) {
+  if (!sndOn()) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
+    AC = AC || new Ctx(); if (AC.state === 'suspended') AC.resume();
+    const seq = kind === 'push' ? [[523, 0], [784, 0.12], [1047, 0.24], [1319, 0.38]] : [[659, 0], [880, 0.12], [1175, 0.26]];
+    const t0 = AC.currentTime + 0.02;
+    seq.forEach(function (n) {
+      const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = n[0];
+      g.gain.setValueAtTime(0.0001, t0 + n[1]); g.gain.exponentialRampToValueAtTime(0.35, t0 + n[1] + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + 0.55);
+      o.connect(g); g.connect(AC.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + 0.6);
+    });
+  } catch (e) {}
+}
+function sndBtn() {
+  const tp = document.querySelector('.tp'); if (!tp) return; let b = document.getElementById('snd');
+  if (!b) { b = document.createElement('button'); b.id = 'snd'; b.className = 'b g sm'; tp.insertBefore(b, tp.querySelector('.vs')); }
+  b.innerHTML = ic(sndOn() ? 'vol' : 'volx', 15) + ' ' + (sndOn() ? 'Sound on' : 'Muted');
+}
+document.addEventListener('input', function (e) { if (e.target && e.target.id === 'nsq') enhanceNav(location.hash.replace('#/', '') || 'overview'); });
+document.addEventListener('click', function (e) {
+  const g = e.target.closest && e.target.closest('.ngh');
+  if (g) { let sh = {}; try { sh = JSON.parse(localStorage.getItem('dn_mm_shut') || '{}'); } catch (x) {} sh[g.dataset.g] = !sh[g.dataset.g]; try { localStorage.setItem('dn_mm_shut', JSON.stringify(sh)); } catch (x) {} g.parentNode.classList.toggle('shut', !!sh[g.dataset.g]); return; }
+  if (e.target.closest && e.target.closest('#snd')) { try { localStorage.setItem('dn_mm_snd', sndOn() ? '0' : '1'); } catch (x) {} sndBtn(); chime('ok'); }
+});
+document.addEventListener('keydown', function (e) {
+  const tag = ((document.activeElement || {}).tagName || '');
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(tag)) { const i = document.getElementById('nsq'); if (i) { e.preventDefault(); const sd = document.getElementById('sd'); if (sd) sd.classList.add('open'); i.focus(); } }
+  if (e.key === 'Escape') { const sd = document.getElementById('sd'); if (sd) sd.classList.remove('open'); }
+});
+let swp = null;
+document.addEventListener('touchstart', function (e) { swp = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+document.addEventListener('touchend', function (e) {
+  if (!swp) return; const dx = e.changedTouches[0].clientX - swp[0], dy = Math.abs(e.changedTouches[0].clientY - swp[1]), sd = document.getElementById('sd');
+  if (sd && dy < 60) { if (dx > 70 && swp[0] < 28) sd.classList.add('open'); else if (dx < -70) sd.classList.remove('open'); }
+  swp = null;
+}, { passive: true });
+
 const PG = {};
 const fmtD = (v) => v ? new Date(v).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '-';
 function toast(m) { document.querySelector('.tt') && document.querySelector('.tt').remove(); const d = document.createElement('div'); d.className = 'tt'; d.textContent = m; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 2600); }
@@ -61,7 +142,7 @@ async function publish(note) {
   const del = ((old.data || []).slice(25)).map(function (x) { return x.key; }); if (del.length) await sb.from('dn_config').delete().in('key', del);
   S.cfg = clean; S.draft = Object.assign({}, clean); S.rev = val._rev; S.at = val._at; markDirty();
 }
-async function doPublish() { const a = await ask('Publish changes?', 'Every client picks this up within about a minute. Add a note so you can find this version later.', { input: 'Note (optional)', ok: 'Publish' }); if (!a) return; try { await publish(a.v); toast('Published. Revision ' + S.rev); route(); } catch (e) { toast('Failed: ' + (e.message || e)); } }
+async function doPublish() { const a = await ask('Publish changes?', 'Every client picks this up within about a minute. Add a note so you can find this version later.', { input: 'Note (optional)', ok: 'Publish' }); if (!a) return; try { await publish(a.v); chime('ok'); toast('Published. Revision ' + S.rev); route(); } catch (e) { toast('Failed: ' + (e.message || e)); } }
 function head(t, s) { return '<div class="ph"><h1>' + esc(t) + '</h1><p>' + esc(s || '') + '</p></div>'; }
 function fieldHtml(f) {
   const set = S.draft[f.k] !== undefined, v = set ? S.draft[f.k] : f.d, ch = set && S.draft[f.k] !== f.d; let c = '';
@@ -74,13 +155,13 @@ function fieldHtml(f) {
   else if (f.t === 'select') c = '<select data-k="' + f.k + '">' + f.o.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
   return '<div class="fr"><div class="fl"><b>' + esc(f.l) + '</b>' + (f.h ? '<small>' + esc(f.h) + '</small>' : '') + '</div><div class="fc">' + c + '</div><button class="rs' + (ch ? '' : ' off') + '" data-rs="' + f.k + '" title="Reset to default">' + ic('refresh', 14) + '</button></div>';
 }
-async function pushUpdate() { const a = await ask('Push update to all clients?', 'Every client who opens the app online will be asked to reload. Use this after you publish changes.', { ok: 'Push update' }); if (!a) return; S.draft.pushNonce = Date.now(); try { await publish('Push update'); toast('Update pushed'); route(); } catch (e) { toast('Failed: ' + (e.message || e)); } }
+async function pushUpdate() { const a = await ask('Push update to all clients?', 'Every client who opens the app online will be asked to reload. Use this after you publish changes.', { ok: 'Push update' }); if (!a) return; S.draft.pushNonce = Date.now(); try { await publish('Push update'); chime('push'); toast('Update pushed'); route(); } catch (e) { toast('Failed: ' + (e.message || e)); } }
 async function renderSchema(m, p) {
   let h = head(p.t, p.s.sub);
   if (S.err) h += '<div class="cd err">' + esc(S.err) + '<br><small>Run the setup SQL in Supabase, then reload.</small></div>';
   let g = null, body = '';
   p.s.fields.forEach(function (f) { if (f.g && f.g !== g) { g = f.g; body += '<div class="gh">' + esc(g) + '</div>'; } body += fieldHtml(f); });
-  h += '<div class="cd">' + body + '</div>';
+  h += '<div class="cd fg">' + body + '</div>';
   if (p.s.x === 'updates') {
     const v = await fetch('../version.json?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; });
     h += '<div class="cd"><div class="gh" style="margin-top:0">Release status</div><div class="rw"><div class="t"><b>Deployed app build</b><span>' + (v ? esc(v.v) : 'version.json not found') + '</span></div></div><div class="rw"><div class="t"><b>Published settings revision</b><span>' + S.rev + ' | ' + fmtD(S.at) + '</span></div></div><div class="rw"><div class="t"><b>Last pushed update</b><span>' + (S.cfg.pushNonce ? fmtD(Number(S.cfg.pushNonce)) : 'Never') + '</span></div><div class="a"><button class="b" id="pu">Push update now</button></div></div><p style="color:var(--sub);font-size:.82rem;margin-top:.6rem">New app code goes live with <b>bash release.sh</b> in Termux. Pushing an update makes online clients reload so they take the new code and these settings.</p></div>';
@@ -196,11 +277,12 @@ PG.health = async function (m) {
   m.onclick = function (e) { if (e.target.id === 'rh') route(); };
 };
 async function route() {
+  try { pbar(); } catch (e) {}
   const id = location.hash.replace('#/', '') || 'overview', p = PAGES.find(function (x) { return x.id === id; }) || PAGES[0], m = $('#main');
-  document.querySelectorAll('#nv a').forEach(function (a) { a.classList.toggle('on', a.dataset.p === p.id); });
+  enhanceNav(p.id);
   $('#pt').textContent = p.t; $('#sd').classList.remove('open'); window.scrollTo(0, 0); m.onclick = null; m.oninput = null; m.onchange = null;
-  if (p.s) { await renderSchema(m, p); return; }
-  m.innerHTML = '<div class="ld">Loading...</div>';
+  if (p.s) { if (p.s.x) m.innerHTML = skelPage(); await renderSchema(m, p); return; }
+  m.innerHTML = skelPage();
   try { await PG[p.id](m); } catch (e) { m.innerHTML = '<div class="cd err">' + esc(e.message || e) + '</div>'; }
   markDirty();
 }
@@ -225,7 +307,7 @@ function shell() {
   window.addEventListener('hashchange', route);
   window.addEventListener('beforeunload', function (e) { if (dirtyKeys().length) { e.preventDefault(); e.returnValue = ''; } });
 }
-async function start() { sb = await MFA.client(); await loadCfg(); shell(); route(); }
+async function start() { skel(); sb = await MFA.client(); await loadCfg(); shell(); route(); }
 async function boot() {
   $('#app').innerHTML = '<div class="lg"><div id="gate" style="width:100%;max-width:440px"></div></div>';
   if (sessionStorage.getItem('dn_mm_ok') === '1') { try { const st = await MFA.status(ADMIN_EMAIL); if (st.stage === 'ok') return start(); } catch (e) {} }

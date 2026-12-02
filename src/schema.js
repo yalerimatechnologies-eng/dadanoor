@@ -1,3 +1,4 @@
+import { EXTRA, extraCss } from './schema2.js';
 const f = (k, l, t, d, x) => Object.assign({ k: k, l: l, t: t, d: d }, x || {});
 const tg = (k, l, g, d) => f(k, l, 'toggle', d === undefined ? true : d, { g: g });
 const TILES = [['prayers', 'Prayer Times'], ['quran', 'Holy Quran'], ['qibla', 'Qibla'], ['reminders', 'Reminders'], ['worship', 'Worship'], ['tasbih', 'Tasbih'], ['sound', 'Adhan Studio'], ['report', 'Worship Report'], ['theme', 'Appearance'], ['offline', 'Offline Center'], ['tools', 'Toolkit'], ['profile', 'My Profile']];
@@ -79,6 +80,7 @@ export const DN_SCHEMA = [
   { id: 'css', title: 'Custom CSS', icon: 'code', sub: 'Advanced. Your CSS is added to every page. Imports and external URLs are removed for safety.', fields: [
     f('customCss', 'CSS', 'textarea', '', { rows: 16, ph: '.dn-hero { border-radius: 2rem; }' })] }
 ];
+EXTRA.forEach(function (p) { DN_SCHEMA.push(p); });
 export function dnDefaults() { const d = {}; DN_SCHEMA.forEach(function (p) { p.fields.forEach(function (x) { d[x.k] = x.d; }); }); return d; }
 const D = dnDefaults();
 export function buildCss(c) {
@@ -111,6 +113,7 @@ export function buildCss(c) {
   if (c.showHub === false) o.push('#dn-hub{display:none!important}');
   if (c.showAnn === false) o.push('#dn-ann{display:none!important}');
   if (c.showNotifBar === false) o.push('#dn-nbar{display:none!important}');
+  extraCss(c, o);
   let u = String(c.customCss || '').slice(0, 20000).replace(/@import[^;]*;?/gi, '').replace(/expression\s*\(/gi, '').replace(/<\/?style/gi, '').replace(/url\(\s*(['"]?)(?!data:)[^)]*\)/gi, 'none');
   if (u.trim()) o.push(u);
   return o.join('\n');
