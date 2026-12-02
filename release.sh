@@ -9,7 +9,7 @@ V = str(int(time.time()))
 open('src/build.js', 'w').write("window.__DN_BUILD='" + V + "';\n")
 open('version.json', 'w').write(json.dumps({'v': V}))
 w = open('sw.js', encoding='utf-8').read()
-files = ['./', './index.html', './manifest.json']
+files = ['./', './index.html', './super-administrator.html', './manifest.json', './manifest-admin.json', './admin-flag.js']
 for pat in ['src/*.js', 'public/*', 'public/audio/*', 'public/quran/*', 'public/fonts/*']:
     for f in sorted(glob.glob(pat)):
         if os.path.isfile(f): files.append('./' + f)

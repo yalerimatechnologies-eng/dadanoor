@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DADA NOOR Super Administrator</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+<!-- dn-fast -->
+<link rel="preload" href="./public/dadanoor.png" as="image">
+<link rel="modulepreload" href="./src/app.js">
+<link rel="modulepreload" href="./src/db.js">
+<link rel="modulepreload" href="./src/i18n.js">
+<link rel="modulepreload" href="./src/prayerEngine.js">
+<link rel="modulepreload" href="./src/soundAndSync.js">
+<link rel="modulepreload" href="./src/dashboardViews.js">
+<link rel="modulepreload" href="./src/notify.js">
+<script src="./admin-flag.js"></script>
+<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})})}</script>
+<link rel="manifest" href="./manifest-admin.json">
+<meta name="theme-color" content="#D4AF37">
+<link rel="icon" type="image/png" href="./public/favicon-round.png?v=1796208366">
+<link rel="apple-touch-icon" href="./public/icon-apple-180.png?v=1796208366">
+<meta name="robots" content="noindex,nofollow">
+</head>
+<body>
+  <div class="ambient-bg">
+    <div class="logo-watermark"></div>
+    <svg class="islamic-geo-svg" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="noor-geo" width="84" height="84" patternUnits="userSpaceOnUse">
+          <path d="M42 0 L55 29 L84 42 L55 55 L42 84 L29 55 L0 42 L29 29 Z" fill="none" stroke="#080808" stroke-width="1.1"/>
+          <circle cx="42" cy="42" r="15" fill="none" stroke="#FF1744" stroke-width="0.9"/>
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#noor-geo)" />
+    </svg>
+  </div>
+  <div id="app"></div>
+  <script type="module">
+    import { initApp } from './src/app.js';
+    initApp();
+  </script>
+</body>
+</html>

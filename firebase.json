@@ -92,6 +92,33 @@
             "value": "noindex, nofollow"
           }
         ]
+      },
+      {
+        "source": "/super-administrator.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/manifest-admin.json",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/admin-flag.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ],
     "redirects": [
@@ -103,6 +130,11 @@
       {
         "source": "/maintenance",
         "destination": "/maintenance.html",
+        "type": 301
+      },
+      {
+        "source": "/super-administrator",
+        "destination": "/super-administrator.html",
         "type": 301
       }
     ]

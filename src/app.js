@@ -3364,3 +3364,29 @@ setTimeout(dnCfgFetch, 1500); setInterval(dnCfgFetch, 60000);
 window.addEventListener('online', dnCfgFetch);
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') dnCfgFetch(); });
 if (/type=recovery|access_token/.test(location.hash)) { MFA.client().catch(function () {}); setTimeout(function () { try { UI.toast('Log in as Super Administrator to set your new password'); } catch (e) {} }, 1800); }
+
+/* dn-v13-split: client site and Super Administrator site are separate pages */
+const DN_ADMIN_PAGE = !!window.__DN_ADMIN_ONLY;
+(function () {
+  const s = document.createElement('style'); s.id = 'dn-v13-css';
+  s.textContent = DN_ADMIN_PAGE ? '.portal-switch-btn[data-mode="client"]{display:none!important}' : '.portal-switch-btn[data-mode="superadmin"]{display:none!important}';
+  document.head.appendChild(s);
+  state.portalMode = DN_ADMIN_PAGE ? 'superadmin' : 'client';
+})();
+const _dnRender13 = render;
+render = function () {
+  try {
+    if (DN_ADMIN_PAGE) {
+      if (!state.isAuthenticated && state.portalMode !== 'superadmin') state.portalMode = 'superadmin';
+      if (state.isAuthenticated && state.activeUser && state.activeUser.role !== 'superadmin') {
+        state.isAuthenticated = false; state.activeUser = null;
+        state.errorMsg = 'This page is for the Super Administrator only.';
+        try { localStorage.removeItem('dn_session'); } catch (e) {}
+      }
+    } else {
+      if (state.portalMode === 'superadmin') state.portalMode = 'client';
+      if (state.isAuthenticated && state.activeUser && state.activeUser.role === 'superadmin') { location.replace('./super-administrator.html'); return; }
+    }
+  } catch (e) {}
+  _dnRender13();
+};
