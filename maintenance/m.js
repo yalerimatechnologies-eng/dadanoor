@@ -2,6 +2,7 @@ import { DN_SCHEMA, dnDefaults } from '../src/schema.js';
 import { ADMIN_EMAIL } from '../src/admin.js';
 import { cloudCfg } from '../src/cloud.js';
 import * as MFA from '../src/mfa.js';
+import { PLAN } from '../src/schema4.js';
 const DEF = dnDefaults(), FIELD = {};
 DN_SCHEMA.forEach(function (p) { p.fields.forEach(function (f) { FIELD[f.k] = f; }); });
 const $ = (s, r) => (r || document).querySelector(s);
@@ -37,7 +38,7 @@ DN_SCHEMA.forEach(function (s) {
     PAGES.splice(at < 0 ? PAGES.length : at, 0, { id: s.id, t: s.title, i: s.icon, s: s });
   }
 });
-const NAVG = [['Dashboard', ['overview']], ['Look & Feel', ['brand', 'colors', 'type', 'type2', 'shape', 'effects', 'panels', 'controls']],
+const NAVG = [['Dashboard', ['overview']], ['Planned Features', PLAN.map(function (p) { return p.id; })], ['Look & Feel', ['brand', 'colors', 'type', 'type2', 'shape', 'effects', 'panels', 'controls']],
   ['Home & Menus', ['widgets', 'tiles', 'hero', 'tiles2', 'nav2', 'notifbar']], ['Screens', ['login', 'content', 'labels', 'dialogs', 'overlays', 'reports', 'adminlook']],
   ['Behaviour', ['notify', 'accounts', 'maint', 'updates']], ['People & Data', ['clients', 'messages', 'audit']], ['System', ['css', 'history', 'security', 'health']]];
 function modCount(p) { if (!p.s) return 0; return p.s.fields.filter(function (f) { return S.cfg[f.k] !== undefined && S.cfg[f.k] !== DEF[f.k]; }).length; }

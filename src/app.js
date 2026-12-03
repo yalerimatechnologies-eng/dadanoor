@@ -1,3 +1,4 @@
+import './appbanner.js';
 import * as MFA from './mfa.js';
 import { dnDefaults as dnCfgDefaults, buildCss as dnBuildCss, DN_SCHEMA as DN_CFGSCHEMA } from './schema.js';
 import './build.js';

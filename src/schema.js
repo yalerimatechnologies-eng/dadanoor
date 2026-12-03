@@ -1,3 +1,4 @@
+import { PLAN } from './schema4.js';
 import { RELEASE } from './schema3.js';
 import { EXTRA, extraCss } from './schema2.js';
 const f = (k, l, t, d, x) => Object.assign({ k: k, l: l, t: t, d: d }, x || {});
@@ -83,6 +84,7 @@ export const DN_SCHEMA = [
 ];
 EXTRA.forEach(function (p) { DN_SCHEMA.push(p); });
 DN_SCHEMA.push(RELEASE);
+PLAN.forEach(function (p) { DN_SCHEMA.push(p); });
 export function dnDefaults() { const d = {}; DN_SCHEMA.forEach(function (p) { p.fields.forEach(function (x) { d[x.k] = x.d; }); }); return d; }
 const D = dnDefaults();
 export function buildCss(c) {
