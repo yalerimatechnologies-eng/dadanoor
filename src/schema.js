@@ -1,3 +1,4 @@
+import { RELEASE } from './schema3.js';
 import { EXTRA, extraCss } from './schema2.js';
 const f = (k, l, t, d, x) => Object.assign({ k: k, l: l, t: t, d: d }, x || {});
 const tg = (k, l, g, d) => f(k, l, 'toggle', d === undefined ? true : d, { g: g });
@@ -81,6 +82,7 @@ export const DN_SCHEMA = [
     f('customCss', 'CSS', 'textarea', '', { rows: 16, ph: '.dn-hero { border-radius: 2rem; }' })] }
 ];
 EXTRA.forEach(function (p) { DN_SCHEMA.push(p); });
+DN_SCHEMA.push(RELEASE);
 export function dnDefaults() { const d = {}; DN_SCHEMA.forEach(function (p) { p.fields.forEach(function (x) { d[x.k] = x.d; }); }); return d; }
 const D = dnDefaults();
 export function buildCss(c) {

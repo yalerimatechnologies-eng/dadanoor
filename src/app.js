@@ -3526,3 +3526,67 @@ render = function () {
     }
   } catch (e) { }
 };
+
+/* dn-v16-setup: automatic notification setup for clients, update policy */
+function dnNatCard(title, msg, btn, act) {
+  document.getElementById('dn-natm')?.remove();
+  const d = document.createElement('div'); d.id = 'dn-natm'; d.className = 'dn-modal'; d.style.zIndex = '100020';
+  d.innerHTML = '<div class="dn-modal-card"><div class="dn-ic">' + ico('bell', 28) + '</div><div class="dn-mt">' + dnEsc(title) + '</div><div class="dn-ms">' + dnEsc(msg) + '</div><div class="dn-row"><button class="dn-b ghost" data-x="later">Later</button><button class="dn-b pri" data-x="go">' + dnEsc(btn) + '</button></div></div>';
+  d.onclick = async function (e) { const b = e.target.closest('[data-x]'); if (!b) return; d.remove(); if (b.dataset.x === 'go') { try { if (act === 'battery') await DN_PA.openBatterySettings(); else await DN_PA.openAppSettings(); } catch (x) { } } };
+  document.body.appendChild(d);
+}
+async function dnNativeAuto(quiet, force) {
+  if (!DN_PA || document.getElementById('dn-natm')) return;
+  let s = {}; try { s = await DN_PA.status(); } catch (e) { return; }
+  if (!s.notifications) {
+    try { await DN_PA.requestNotifications(); } catch (e) { }
+    for (let i = 0; i < 30 && !s.notifications; i++) { await new Promise(function (r) { setTimeout(r, 1000); }); try { s = await DN_PA.status(); } catch (e) { } }
+  }
+  await dnNativeSync(true);
+  try { s = await DN_PA.status(); } catch (e) { }
+  const asked = dnJ('dn_nat_ask', {});
+  if (!s.notifications) {
+    if (force || Date.now() - (asked.n || 0) > 3 * 864e5) { asked.n = Date.now(); dnW('dn_nat_ask', asked); dnNatCard('Notifications are off', 'Turn them on to receive prayer reminders and the Adhan.', 'Open settings', 'app'); }
+    return;
+  }
+  const hard = /xiaomi|redmi|poco|tecno|infinix|itel|oppo|realme|vivo|iqoo|oneplus|samsung|huawei|honor/i.test(s.manufacturer || '');
+  if (!s.batteryUnrestricted && hard && (force || !asked.b)) { asked.b = 1; dnW('dn_nat_ask', asked); dnNatCard('One last step', 'Allow DADA NOOR to run in the background so your Adhan is never missed.', 'Allow', 'battery'); return; }
+  try { localStorage.setItem('dn_nat_setup', '1'); } catch (e) { }
+  if (!quiet) UI.toast('Prayer reminders are ready');
+}
+if (DN_PA) {
+  const _dnNOld = dnNativeOpen;
+  dnNativeOpen = function () { return dnNativeAuto(false, true); };
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-nat-diag]')) _dnNOld(); });
+  dnNativeCardMount = function () {
+    document.getElementById('dn-nat-card')?.remove();
+    if (!state.isAuthenticated || state.dashTab !== 'settings') return;
+    const main = document.querySelector('main'); if (!main) return;
+    const admin = state.activeUser && state.activeUser.role === 'superadmin';
+    const el = document.createElement('div'); el.id = 'dn-nat-card'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
+    el.innerHTML = admin
+      ? '<h3 style="font-size:1rem;font-weight:900;">Prayer alarms: diagnostics</h3><p style="font-size:.74rem;opacity:.75;margin:.4rem 0 .7rem;">Technical status, permissions and a test Adhan. Visible to the administrator only.</p><button class="dn-cm-chip" data-nat-diag style="width:100%;">Open diagnostics</button>'
+      : '<h3 style="font-size:1rem;font-weight:900;">Prayer reminders</h3><p id="dn-nat-line" style="font-size:.78rem;opacity:.8;margin:.4rem 0 .7rem;">Checking...</p><button class="dn-cm-chip" data-nat-open style="width:100%;">Check my reminders</button>';
+    main.insertBefore(el, main.children[1] || null);
+    if (!admin) DN_PA.status().then(function (s) { const l = document.getElementById('dn-nat-line'); if (l) l.textContent = s.notifications ? 'Reminders are on. ' + (s.scheduled || 0) + ' scheduled.' : 'Notifications are off. Tap below to fix.'; }).catch(function () { });
+    try { dnSettingsAcc(); } catch (e) { }
+  };
+  let dnNat16 = false; const _r16 = render;
+  render = function () { _r16(); try { if (state.isAuthenticated && !dnNat16) { dnNat16 = true; if (localStorage.getItem('dn_nat_setup')) setTimeout(function () { dnNativeAuto(true, false); }, 4000); } } catch (e) { } };
+}
+function dnVcmp(a, b) { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; }
+async function dnUpdCheck() {
+  if (!DN_PA || !window.__DNC) return;
+  const c = window.__DNC, old = document.getElementById('dn-appupd');
+  if (!c.minAppVersion || (state.activeUser && state.activeUser.role === 'superadmin')) { if (old) old.remove(); return; }
+  let s = {}; try { s = await DN_PA.status(); } catch (e) { return; }
+  if (!s.appVersion || dnVcmp(s.appVersion, c.minAppVersion) >= 0) { if (old) old.remove(); return; }
+  const must = c.appUpdatePolicy === 'mandatory';
+  if (!must && sessionStorage.getItem('dn_updlater')) return;
+  if (old) return;
+  const d = document.createElement('div'); d.id = 'dn-appupd'; d.className = 'dn-modal'; d.style.zIndex = '260000';
+  d.innerHTML = '<div class="dn-modal-card"><div class="dn-ic">' + ico('refresh', 28) + '</div><div class="dn-mt">Update available</div><div class="dn-ms">' + dnEsc(c.appUpdateMsg || 'A new version of DADA NOOR is available. Please update.') + '</div><div class="dn-row" style="grid-template-columns:' + (must ? '1fr' : '1fr 1fr') + '">' + (must ? '' : '<button class="dn-b ghost" data-u="later">Later</button>') + '<a class="dn-b pri" style="text-decoration:none;display:block" target="_blank" rel="noopener" href="https://dada-noor.web.app/download.html">Update</a></div></div>';
+  d.onclick = function (e) { if (e.target.closest('[data-u=later]')) { try { sessionStorage.setItem('dn_updlater', '1'); } catch (x) { } d.remove(); } };
+  document.body.appendChild(d);
+}
+if (DN_PA) { setTimeout(dnUpdCheck, 6000); setInterval(dnUpdCheck, 45000); }

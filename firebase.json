@@ -127,6 +127,15 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/download.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ],
     "redirects": [
@@ -144,6 +153,11 @@
         "source": "/super-administrator",
         "destination": "/super-administrator.html",
         "type": 301
+      },
+      {
+        "source": "/download",
+        "destination": "/download.html",
+        "type": 302
       }
     ]
   }

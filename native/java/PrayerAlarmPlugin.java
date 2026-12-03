@@ -81,6 +81,7 @@ public class PrayerAlarmPlugin extends Plugin {
     r.put("sdk", Build.VERSION.SDK_INT);
     r.put("manufacturer", Build.MANUFACTURER);
     r.put("model", Build.MODEL);
+    try { r.put("appVersion", c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName); } catch (Exception e) { }
     r.put("notifications", NotificationManagerCompat.from(c).areNotificationsEnabled());
     PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
     r.put("batteryUnrestricted", pm.isIgnoringBatteryOptimizations(c.getPackageName()));

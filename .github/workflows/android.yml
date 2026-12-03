@@ -6,6 +6,8 @@ on:
     paths: ['src/**', 'public/**', 'index.html', 'sw.js', 'native/**', 'scripts/**', 'capacitor.config.json', 'package.json', '.github/workflows/android.yml']
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -72,3 +74,17 @@ jobs:
           APK=$(ls android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1)
           [ -z "$APK" ] && APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)
           npx --yes firebase-tools@latest appdistribution:distribute "$APK" --app "${{ secrets.FIREBASE_APP_ID }}" --groups "testers" --release-notes "Build ${{ github.run_number }} (${{ github.sha }})"
+      - name: Publish release (testing channel)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          set -e
+          if [ -z "$KEYSTORE_B64" ]; then echo "No signing key. Not publishing."; exit 0; fi
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          "$BT/apksigner" verify --print-certs "$APK" | head -n 4
+          "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.yalerima.dadanoor'"
+          cp "$APK" dadanoor.apk
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" dadanoor.apk --prerelease --title "DADA NOOR $TAG" --notes "Automated build ${{ github.run_number }} from ${{ github.sha }}. Testing release. Promote to stable only after device tests." || gh release upload "$TAG" dadanoor.apk --clobber

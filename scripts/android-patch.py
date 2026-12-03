@@ -35,7 +35,7 @@ if 'AlarmReceiver' not in m:
 
 vp = A + '/variables.gradle'
 v = open(vp, encoding='utf-8').read()
-v = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 26', v)
+v = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 29', v)
 open(vp, 'w', encoding='utf-8').write(v)
 
 bp = APP + '/build.gradle'
@@ -60,4 +60,4 @@ if ks and os.path.exists(ks) and 'signingConfigs' not in b:
 else:
     print('no keystore: release will not be signed')
 open(bp, 'w', encoding='utf-8').write(b)
-print('android patch done. min SDK 26, version 1.0.' + run)
+print('android patch done. min SDK 29, version 1.0.' + run)
