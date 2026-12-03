@@ -1,3 +1,4 @@
+import { FT as DN_FT, MULS as DN_MULS } from './ftcatalog.js';
 import './appbanner.js';
 import * as MFA from './mfa.js';
 import { dnDefaults as dnCfgDefaults, buildCss as dnBuildCss, DN_SCHEMA as DN_CFGSCHEMA } from './schema.js';
@@ -3591,3 +3592,106 @@ async function dnUpdCheck() {
   document.body.appendChild(d);
 }
 if (DN_PA) { setTimeout(dnUpdCheck, 6000); setInterval(dnUpdCheck, 45000); }
+
+/* dn-v18-features: bottom navigation, Client Portal removed, gated More features */
+(function () {
+  if (document.getElementById('dn-v18-css')) return;
+  const s = document.createElement('style'); s.id = 'dn-v18-css';
+  s.textContent =
+    '.portal-switch-btn[data-mode="client"]{display:none!important}' +
+    'body:has(.nav-pills){padding-bottom:calc(86px + env(safe-area-inset-bottom))}' +
+    '.nav-pills{position:fixed!important;left:0;right:0;bottom:0;margin:0!important;z-index:9000;gap:.25rem!important;padding:.45rem .6rem calc(.45rem + env(safe-area-inset-bottom))!important;background:color-mix(in srgb,var(--m-bg,#14151b) 92%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--m-line,rgba(255,255,255,.18));border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.28)}' +
+    '.nav-pill{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--m-sub,#b9bcc6)!important;padding:.45rem .2rem!important;border-radius:16px!important}' +
+    '.nav-pill.active{background:var(--red)!important;color:#fff!important}' +
+    'body:has(.nav-pills) #dn-install-bar{bottom:calc(88px + env(safe-area-inset-bottom))!important}';
+  document.head.appendChild(s);
+})();
+
+function dnFtOn(f) { return !!(window.__DNC && window.__DNC[f.k] === true); }
+function dnFtList() { return DN_FT.filter(dnFtOn); }
+let dnFtOpenK = null;
+const dnFtKey = (k) => 'dn_ft_' + k;
+const dnFtNum = (v) => parseFloat(v) || 0;
+const dnFtFmt = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+function dnFtRes(f) {
+  const v = dnJ(dnFtKey(f.k), {});
+  if (f.type === 'mul') return 'Total: <b>' + dnFtFmt(dnFtNum(v.a) * dnFtNum(v.b)) + '</b>';
+  if (f.type === 'zakat') { const w = dnFtNum(v.a); return 'Zakat due (2.5%): <b>' + dnFtFmt(w * 0.025) + '</b><br><span style="font-size:.66rem;opacity:.7">Only if your wealth is above the nisab and held for a full lunar year. Ask a trusted scholar.</span>'; }
+  if (f.type === 'countdown') {
+    if (!v.d) return 'Choose the date to start counting.';
+    const p = String(v.d).split('-').map(Number), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const days = Math.round((new Date(p[0], p[1] - 1, p[2]) - t0) / 864e5);
+    return days > 0 ? '<b style="font-size:1.6rem">' + days + '</b> days to go' : days === 0 ? 'It is <b>today</b>.' : 'That date has passed (' + (-days) + ' days ago).';
+  }
+  return '';
+}
+function dnFtDetail(f) {
+  const BT = 'class="dn-cm-chip"', k = dnFtKey(f.k);
+  let b = '';
+  if (f.type === 'checklist' || f.type === 'notes') {
+    const a = dnJ(k, []);
+    b = '<div style="display:grid;grid-template-columns:1fr auto;gap:.4rem;margin-bottom:.5rem"><' + (f.type === 'notes' ? 'textarea rows="3"' : 'input') + ' class="dn-cm-s" id="ft-in" maxlength="' + (f.type === 'notes' ? 600 : 80) + '" placeholder="' + (f.type === 'notes' ? 'Write a note' : 'Add an item') + '" style="margin:0"></' + (f.type === 'notes' ? 'textarea' : 'input') + '><button class="dn-cm-chip on" data-ft-add>Add</button></div>' +
+      (a.length ? a.map(function (x, i) {
+        return f.type === 'checklist'
+          ? '<div class="dn-tl-r"><button class="dn-tl-b' + (x.d ? ' on' : '') + '" data-ft-tg="' + i + '">' + (x.d ? 'Done' : 'To do') + '</button><span style="flex:1;' + (x.d ? 'text-decoration:line-through;opacity:.6' : '') + '">' + dnEsc(x.t) + '</span><button class="dn-tl-b" data-ft-del="' + i + '">Delete</button></div>'
+          : '<div class="dn-annx"><div class="dn-annx-m" style="font-size:.86rem">' + dnEsc(x.t) + '</div><div class="dn-annx-d">' + new Date(x.at || 0).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) + '  |  <a href="#" data-ft-del="' + i + '" style="color:var(--red)">Delete</a></div></div>';
+      }).join('') : '<div style="font-size:.78rem;opacity:.7;text-align:center;padding:.6rem">Nothing here yet.</div>');
+  } else if (f.type === 'mul') {
+    const v = dnJ(k, {}), L = DN_MULS[f.k];
+    b = '<label style="font-size:.72rem;opacity:.75">' + L[0] + '</label><input class="dn-cm-s" id="ft-a" inputmode="decimal" value="' + dnEsc(v.a || '') + '"><label style="font-size:.72rem;opacity:.75">' + L[1] + '</label><input class="dn-cm-s" id="ft-b" inputmode="decimal" value="' + dnEsc(v.b || '') + '"><div id="ft-res" class="dn-annx">' + dnFtRes(f) + '</div>';
+  } else if (f.type === 'zakat') {
+    const v = dnJ(k, {});
+    b = '<label style="font-size:.72rem;opacity:.75">Total wealth you hold now (your currency)</label><input class="dn-cm-s" id="ft-a" inputmode="decimal" value="' + dnEsc(v.a || '') + '"><div id="ft-res" class="dn-annx">' + dnFtRes(f) + '</div>';
+  } else if (f.type === 'countdown') {
+    const v = dnJ(k, {});
+    b = '<label style="font-size:.72rem;opacity:.75">Date</label><input class="dn-cm-s" id="ft-d" type="date" value="' + dnEsc(v.d || '') + '"><div id="ft-res" class="dn-annx">' + dnFtRes(f) + '</div>';
+  } else {
+    b = '<div class="dn-annx"><b>In preparation</b><div class="dn-annx-m" style="font-size:.84rem;margin-top:.3rem">This feature is switched on, but its content or service is not built yet. It will start working in a coming update.</div></div>';
+  }
+  return '<div style="display:flex;flex-direction:column;gap:1.1rem"><div class="noor-glass-card"><button ' + BT + ' data-ft-back style="width:auto;padding:.5rem .9rem">Back</button><h3 style="font-size:1.05rem;font-weight:900;margin:.8rem 0 .2rem">' + dnEsc(f.l) + '</h3><div style="font-size:.7rem;opacity:.7;margin-bottom:.8rem">' + dnEsc(f.gt) + '</div>' + b + '</div></div>';
+}
+function dnFtPage() {
+  const on = dnFtList();
+  if (dnFtOpenK) { const f = on.find(function (x) { return x.k === dnFtOpenK; }); if (f) return dnFtDetail(f); dnFtOpenK = null; }
+  if (!on.length) return '<div class="noor-glass-card"><h3 style="font-size:1rem;font-weight:900">More features</h3><p style="font-size:.8rem;opacity:.75;margin-top:.4rem">No extra features are switched on right now.</p></div>';
+  const g = {}, order = [];
+  on.forEach(function (f) { if (!g[f.gt]) { g[f.gt] = []; order.push(f.gt); } g[f.gt].push(f); });
+  return '<div style="display:flex;flex-direction:column;gap:1.1rem">' + order.map(function (t) {
+    return '<div class="noor-glass-card"><h3 style="font-size:.95rem;font-weight:900;margin-bottom:.6rem">' + dnEsc(t) + '</h3>' + g[t].map(function (f) {
+      return '<button class="dn-cm-row" data-ft-open="' + f.k + '"><span class="dn-cm-t"><b>' + dnEsc(f.l) + '</b></span><span class="dn-cm-bd" style="color:' + (f.type === 'soon' ? '#f59e0b' : '#1fb868') + '">' + (f.type === 'soon' ? 'Preparing' : 'Ready') + '</span>' + ico('chevR', 16) + '</button>';
+    }).join('') + '</div>';
+  }).join('') + '</div>';
+}
+const _dnPage18 = dnPage;
+dnPage = function (tab, sch) { if (tab === 'features') return dnFtPage(); return _dnPage18(tab, sch); };
+
+function dnFtTile() {
+  if (!state.isAuthenticated || state.dashTab !== 'home') return;
+  const g = document.querySelector('.dn-tiles > div'); if (!g || g.querySelector('[data-tab="features"]') || !dnFtList().length) return;
+  g.insertAdjacentHTML('beforeend', '<button class="dn-go" data-tab="features" style="display:flex;flex-direction:column;align-items:center;gap:0.5rem;padding:0.9rem 0.4rem;border-radius:1.2rem;background:rgba(255,255,255,0.05);border:1px solid rgba(192,192,192,0.25);color:#fff;cursor:pointer;"><span style="width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,rgba(255,23,68,0.35),rgba(8,8,8,0.8));border:1px solid rgba(255,23,68,0.55);">' + ico('layers', 22) + '</span><span style="font-size:0.72rem;font-weight:800;">More features</span></button>');
+}
+document.addEventListener('input', function (e) {
+  const id = e.target && e.target.id; if (!dnFtOpenK || !id || id.indexOf('ft-') !== 0 || id === 'ft-in') return;
+  const f = DN_FT.find(function (x) { return x.k === dnFtOpenK; }); if (!f) return;
+  const v = dnJ(dnFtKey(f.k), {});
+  if (id === 'ft-a') v.a = e.target.value; if (id === 'ft-b') v.b = e.target.value; if (id === 'ft-d') v.d = e.target.value;
+  dnW(dnFtKey(f.k), v);
+  const r = document.getElementById('ft-res'); if (r) r.innerHTML = dnFtRes(f);
+});
+document.addEventListener('click', function (e) {
+  const q = function (s) { return e.target.closest && e.target.closest(s); };
+  const o = q('[data-ft-open]'); if (o) { dnFtOpenK = o.dataset.ftOpen; render(); window.scrollTo(0, 0); return; }
+  if (q('[data-ft-back]')) { dnFtOpenK = null; render(); return; }
+  if (!dnFtOpenK) return;
+  const f = DN_FT.find(function (x) { return x.k === dnFtOpenK; }); if (!f) return;
+  const k = dnFtKey(f.k);
+  if (q('[data-ft-add]')) {
+    const el = document.getElementById('ft-in'), t0 = (el && el.value || '').trim(); if (!t0) return;
+    const a = dnJ(k, []); a.unshift(f.type === 'notes' ? { t: t0, at: Date.now() } : { t: t0, d: false }); dnW(k, a.slice(0, 200)); render(); return;
+  }
+  const tg = q('[data-ft-tg]'); if (tg) { const a = dnJ(k, []), i = parseInt(tg.dataset.ftTg, 10); if (a[i]) a[i].d = !a[i].d; dnW(k, a); render(); return; }
+  const dl = q('[data-ft-del]'); if (dl) { e.preventDefault(); const a = dnJ(k, []); a.splice(parseInt(dl.dataset.ftDel, 10), 1); dnW(k, a); render(); }
+});
+const _dnRender18 = render;
+render = function () { _dnRender18(); try { dnFtTile(); } catch (e) { } };

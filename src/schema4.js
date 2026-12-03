@@ -18,6 +18,6 @@ const SETS = [
   ['ops', 'Operations and Support', 'shield', 'Running the service.', ['Help centre', 'Contact support form', 'Feedback and ratings', 'Bug report with logs', 'Status page', 'Announcement templates', 'Scheduled announcements', 'Sub-administrator roles', 'Content moderation', 'Maintenance window calendar']]
 ];
 export const PLAN = SETS.map(function (s) {
-  return { id: 'plan_' + s[0], title: s[1], icon: s[2], sub: s[3] + ' These switches only store a setting. The client app does not use them until the feature is built.',
+  return { id: 'plan_' + s[0], title: s[1], icon: s[2], sub: s[3] + (['platform', 'ops', 'commerce'].indexOf(s[0]) >= 0 ? ' These are internal and are never shown to clients.' : ' Switch on to show it to clients under Home > More features. Items still in preparation show a short notice only.'),
     fields: s[4].map(function (l) { return { k: 'pf_' + s[0] + '_' + slug(l), l: l, t: 'toggle', d: false, g: 'Planned' }; }) };
 });

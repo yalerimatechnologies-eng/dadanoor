@@ -42,7 +42,7 @@ bp = APP + '/build.gradle'
 b = open(bp, encoding='utf-8').read()
 run = os.environ.get('GITHUB_RUN_NUMBER', '1')
 b = re.sub(r'versionCode\s+\d+', 'versionCode ' + run, b, count=1)
-b = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.' + run + '"', b, count=1)
+b = re.sub(r'versionName\s+"[^"]*"', 'versionName "' + open('APP_VERSION').read().strip() + '"', b, count=1)
 ks = os.environ.get('KEYSTORE_FILE', '')
 if ks and os.path.exists(ks) and 'signingConfigs' not in b:
     sign = '''    signingConfigs {
