@@ -37,6 +37,18 @@ jobs:
         run: node scripts/build-www.mjs
       - name: Create Android project
         run: npx cap add android && npx cap sync android
+      - name: Configure Maven Central mirror
+        run: |
+          python3 - <<'INNER'
+          from pathlib import Path
+          for p in Path("android").rglob("*.gradle"):
+              s = p.read_text()
+              s = s.replace(
+                  "mavenCentral()",
+                  'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()'
+              )
+              p.write_text(s)
+          INNER
       - name: Decode signing key
         if: env.HAS_KEY == 'true'
         run: echo "$KEYSTORE_B64" | base64 -d > android/app/release.jks
