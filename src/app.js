@@ -3695,3 +3695,31 @@ document.addEventListener('click', function (e) {
 });
 const _dnRender18 = render;
 render = function () { _dnRender18(); try { dnFtTile(); } catch (e) { } };
+
+/* dn-v19-update: compares the installed version with the newest release */
+let dnLatestC = null;
+async function dnLatestRel() {
+  if (dnLatestC && Date.now() - dnLatestC.at < 600000) return dnLatestC.r;
+  try { const r = await fetch('https://api.github.com/repos/yalerimatechnologies-eng/dadanoor/releases/latest'); if (r.ok) { dnLatestC = { at: Date.now(), r: await r.json() }; return dnLatestC.r; } } catch (e) { }
+  return dnLatestC ? dnLatestC.r : null;
+}
+dnUpdCheck = async function () {
+  if (!DN_PA) return;
+  const old = document.getElementById('dn-appupd');
+  if (state.activeUser && state.activeUser.role === 'superadmin') { if (old) old.remove(); return; }
+  let s = {}; try { s = await DN_PA.status(); } catch (e) { return; }
+  if (!s.appVersion) return;
+  const c = window.__DNC || {}, rel = await dnLatestRel();
+  const latest = rel ? String(rel.tag_name).replace(/^v/, '').replace(/-.*$/, '') : '';
+  const newer = latest && dnVcmp(latest, s.appVersion) > 0;
+  const belowMin = c.minAppVersion && dnVcmp(s.appVersion, c.minAppVersion) < 0;
+  if (!newer && !belowMin) { if (old) old.remove(); return; }
+  const must = !!belowMin && c.appUpdatePolicy === 'mandatory', key = latest || c.minAppVersion;
+  if (!must && sessionStorage.getItem('dn_updlater') === key) return;
+  if (old) return;
+  const when = rel && rel.published_at ? new Date(rel.published_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+  const d = document.createElement('div'); d.id = 'dn-appupd'; d.className = 'dn-modal'; d.style.zIndex = '260000';
+  d.innerHTML = '<div class="dn-modal-card"><div class="dn-ic">' + ico('refresh', 28) + '</div><div class="dn-mt">Update available</div><div class="dn-ms">' + dnEsc(c.appUpdateMsg || 'A new version of DADA NOOR is available.') + (latest ? '<br>Version ' + dnEsc(latest) + (when ? ' | ' + dnEsc(when) : '') + '<br>You have ' + dnEsc(s.appVersion) : '') + '</div><div class="dn-row" style="grid-template-columns:' + (must ? '1fr' : '1fr 1fr') + '">' + (must ? '' : '<button class="dn-b ghost" data-u="later">Later</button>') + '<a class="dn-b pri" style="text-decoration:none;display:block" target="_blank" rel="noopener" href="https://dada-noor.web.app/download.html?from=' + encodeURIComponent(s.appVersion) + '">Update</a></div></div>';
+  d.onclick = function (e) { if (e.target.closest('[data-u=later]')) { try { sessionStorage.setItem('dn_updlater', key); } catch (x) { } d.remove(); } };
+  document.body.appendChild(d);
+};

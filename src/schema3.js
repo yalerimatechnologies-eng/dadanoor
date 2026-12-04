@@ -7,6 +7,8 @@ export const RELEASE = { id: 'releases', title: 'App Releases & Download', icon:
   f('dlIntro', 'Introduction text', 'textarea', '', { g: 'Download page', rows: 3, ph: 'Empty keeps the original' }),
   f('releaseNotes', 'Release notes shown on the page', 'textarea', '', { g: 'Download page', rows: 4 }),
   f('supportContact', 'Support email or phone', 'text', '', { g: 'Download page' }),
+  f('dlGuideEn', 'Install steps (English, one per line)', 'textarea', '', { g: 'Download page', rows: 5, ph: 'Empty keeps the original' }),
+  f('dlGuideHa', 'Install steps (Hausa, one per line)', 'textarea', '', { g: 'Download page', rows: 5, ph: 'Empty keeps the original' }),
   f('minAppVersion', 'Minimum supported app version', 'text', '', { g: 'Update policy', ph: 'For example 1.0.5' }),
   f('appUpdatePolicy', 'When the app is older than the minimum', 'select', 'optional', { g: 'Update policy', o: [['optional', 'Ask (can postpone)'], ['mandatory', 'Mandatory (blocks the app)']] }),
   f('appUpdateMsg', 'Update message', 'text', '', { g: 'Update policy', ph: 'A new version of DADA NOOR is available.' })
