@@ -2756,7 +2756,7 @@ function dnRing() {
 const DN_TOUR_S = [
   ['.dn-hero', 'Your home', 'Your name, the live clock, the date and the countdown to the next prayer.'],
   ['#dn-hub', 'Daily Hub', 'Seven daily features in one card: verse, hadith, dhikr, occasions, prayer streak, Quran plan and good deeds. Tap the round icons.'],
-  ['#dn-nbar', 'Notifications', 'Open this card to see what is next and to control your alerts.'],
+  ['.dn-hbell', 'Notifications', 'Tap the bell to see what is next and to control your alerts.'],
   ['.dn-tiles', 'Your apps', 'Every part of DADA NOOR is one tap away from these icons.'],
   ['.dn-tiles .dn-go[data-tab="prayers"]', 'Prayer Times', 'All five prayers for today, with alarms you can switch on or off.'],
   ['.dn-tiles .dn-go[data-tab="quran"]', 'Holy Quran', 'Read page by page. It works offline, and you can save recitation for offline listening.'],
@@ -3800,7 +3800,7 @@ else { dnLoginSkip = true; try { localStorage.removeItem(dnPKey(u)); } catch (e)
 onDone: async function (c) {
 const f = dnJ('dn_pass_f', { n: 0, until: 0 });
 if (Date.now() < f.until) return { ok: false, msg: 'Too many tries. Wait ' + Math.ceil((f.until - Date.now()) / 1000) + 's.' };
-if (await dnPVerify(u, c)) { dnW('dn_pass_f', { n: 0, until: 0 }); dnUnlocked = true; return { ok: true }; }
+if (await dnPVerify(u, c)) { dnW('dn_pass_f', { n: 0, until: 0 }); dnUnlocked = true; dnHold(false); setTimeout(dnSeen, 0); return { ok: true }; }
 f.n = (f.n || 0) + 1;
 if (f.n >= max) { f.until = Date.now() + secs * 1000; f.n = 0; dnW('dn_pass_f', f); return { ok: false, msg: 'Too many tries. Wait ' + secs + 's.' }; }
 dnW('dn_pass_f', f); return { ok: false, msg: 'Wrong passcode. ' + (max - f.n) + ' tries left.' };
@@ -3810,16 +3810,16 @@ dnW('dn_pass_f', f); return { ok: false, msg: 'Wrong passcode. ' + (max - f.n) +
 function dnLockCheck() {
 const u = state.activeUser, C = window.__DNC || {};
 if (!state.isAuthenticated || !u) { dnUnlocked = false; dnLockSeen = false; try { if (!localStorage.getItem('dn_session')) dnRestoring = false; } catch (e) { } dnSuDone = false; if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } return; }
-if (!dnLockSeen) { dnLockSeen = true; if (!dnRestoring) dnUnlocked = true; }
+if (!dnLockSeen) { dnLockSeen = true; if (!dnRestoring) { dnUnlocked = true; dnHold(false); } else if (dnRecent()) dnUnlocked = true; }
 const need = u.role !== 'superadmin' && C.passEnabled !== false && dnPRec(u);
 if (!need) { if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } return; }
-if (!dnUnlocked && !document.getElementById('dn-lock')) dnLockApi = dnLockShow(u);
+if (!dnUnlocked && !document.getElementById('dn-lock')) { dnHold(true); dnLockApi = dnLockShow(u); }
 }
 document.addEventListener('visibilitychange', function () {
 if (document.visibilityState === 'hidden') { dnHiddenAt = Date.now(); return; }
 if (!dnHiddenAt) return;
-const m = Number((window.__DNC || {}).passRelockMins), away = Date.now() - dnHiddenAt; dnHiddenAt = 0;
-if (state.isAuthenticated && state.activeUser && dnPRec(state.activeUser) && away >= (isNaN(m) ? 1 : m) * 60000) { dnUnlocked = false; dnLockCheck(); }
+const m = dnAwayMins(), away = Date.now() - dnHiddenAt; dnHiddenAt = 0;
+if (state.isAuthenticated && state.activeUser && dnPRec(state.activeUser) && away >= m * 60000) { dnUnlocked = false; dnLockCheck(); }
 });
 
 function dnPassAsk(u, title, ok) {
@@ -3974,7 +3974,7 @@ const dnPOff = function (u) { return 'dn_passoff_' + String((u && u.email) || ''
 let dnAsked = '', dnAway = 0;
 function dnReadAway() { try { const t = Number(localStorage.getItem('dn_seen') || 0); dnAway = t ? Date.now() - t : 0; } catch (e) { } }
 function dnIdleDue() { const v = (window.__DNC || {}).passIdleDays, d = v === undefined || v === '' ? 7 : Number(v); return d > 0 && dnAway > d * 864e5; }
-function dnSeen() { if (state.isAuthenticated && !dnIdleDue()) { try { localStorage.setItem('dn_seen', String(Date.now())); } catch (e) { } } }
+function dnSeen() { if (state.isAuthenticated && !dnIdleDue() && !dnHeld()) { try { localStorage.setItem('dn_seen', String(Date.now())); } catch (e) { } } }
 dnReadAway();
 setInterval(function () { if (document.visibilityState === 'visible') dnSeen(); }, 60000);
 document.addEventListener('visibilitychange', function () {
@@ -4015,17 +4015,17 @@ f.n = (f.n || 0) + 1;
 if (f.n >= max) { f.until = Date.now() + secs * 1000; f.n = 0; dnW('dn_pass_f', f); return { ok: false, msg: 'Too many tries. Wait ' + secs + 's.' }; }
 dnW('dn_pass_f', f); return { ok: false, msg: 'Wrong passcode. ' + (max - f.n) + ' tries left.' };
 },
-after: function () { dnUnlocked = true; dnLockSeen = true; dnRestoring = false; dnAway = 0; state.activeUser = p; state.isAuthenticated = true; state.dashTab = 'home'; state.errorMsg = ''; render(); }
+after: function () { dnHold(false); dnUnlocked = true; dnLockSeen = true; dnRestoring = false; dnAway = 0; state.activeUser = p; state.isAuthenticated = true; state.dashTab = 'home'; state.errorMsg = ''; render(); }
 });
 }
 
 function dnBellMount() {
 const top = document.querySelector('main .dn-hero .dn-top');
-if (!top || (window.__DNC || {}).heroBell === false || top.querySelector('.dn-hbell')) return;
+if (!top || (window.__DNC || {}).heroBell === false || (window.__DNC || {}).showNotifBar === false || top.querySelector('.dn-hbell')) return;
 const pal = top.querySelector('.dn-ibtn'), perm = ('Notification' in window) ? Notification.permission : 'default';
 const b = document.createElement('button'); b.type = 'button'; b.className = 'dn-ibtn dn-hbell'; b.setAttribute('aria-label', 'Notifications');
 b.innerHTML = ico('bell', 19) + '<i style="background:' + (perm === 'granted' ? '#1fb868' : perm === 'denied' ? '#FF1744' : '#D4AF37') + '"></i>';
-b.onclick = function () { dnNOpen = true; dnInjectBar(true); document.getElementById('dn-nbar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+b.onclick = function () { dnNOpen = true; dnInjectBar(true); };
 top.insertBefore(b, pal);
 if (typeof DN_PA !== 'undefined' && DN_PA) DN_PA.status().then(function (s) { const i = b.querySelector('i'); if (i) i.style.background = s.notifications ? '#1fb868' : '#FF1744'; }).catch(function () { });
 }
@@ -4045,3 +4045,43 @@ else if (C.passEnabled !== false && C.passDefault !== false && !localStorage.get
 try { dnLoginPass(); } catch (e) { }
 try { dnBellMount(); } catch (e) { }
 };
+
+/* dn-v24: ask for the passcode after 1 hour away, bell-only notifications, hero card fit */
+function dnAwayMins() { const v = (window.__DNC || {}).passAwayMins; return v === undefined || v === '' || isNaN(Number(v)) ? 60 : Number(v); }
+function dnHold(on) { try { if (on) localStorage.setItem('dn_locked', '1'); else localStorage.removeItem('dn_locked'); } catch (e) { } }
+function dnHeld() { try { return localStorage.getItem('dn_locked') === '1'; } catch (e) { return true; } }
+function dnRecent() { return !dnHeld() && dnAway > 0 && dnAway < dnAwayMins() * 60000; }
+window.addEventListener('pagehide', function () { dnSeen(); });
+
+/* no bar on top of the page: the same panel opens from the bell */
+dnNOpen = false;
+dnInjectBar = function () {
+let w = document.getElementById('dn-nsheet');
+if (!dnNOpen || !state.isAuthenticated || !state.settings) { if (w) w.remove(); document.getElementById('dn-nbar')?.remove(); return; }
+const old = w && w.querySelector('.dn-nb-b'), y = old ? old.scrollTop : 0;
+if (!w) {
+w = document.createElement('div'); w.id = 'dn-nsheet';
+w.addEventListener('click', function (e) { if (e.target === w) { dnNOpen = false; dnInjectBar(); } });
+document.body.appendChild(w);
+}
+w.innerHTML = '<div id="dn-nbar" class="dn-nb open"><button type="button" class="dn-nb-h" data-nb-toggle><span class="dn-nb-ic">' + ico('bell', 19) + '</span><span class="dn-nb-t"><b>Notifications</b><span>Tap here to close</span></span><span style="font-size:1.5rem;line-height:1">&times;</span></button><div class="dn-nb-b">' + dnNbarBody() + '</div></div>';
+w.querySelector('.dn-nb-b').scrollTop = y;
+};
+
+(function () {
+const s = document.createElement('style'); s.id = 'dn-v24-css';
+s.textContent =
+'#dn-nsheet{position:fixed;inset:0;z-index:99995;display:flex;align-items:flex-start;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 10px 10px;background:rgba(5,5,8,.65)}' +
+'#dn-nsheet .dn-nb{width:100%;max-width:460px;margin:0}#dn-nsheet .dn-nb-b{max-height:72vh;max-height:72dvh;overflow:auto;overscroll-behavior:contain}' +
+'main .dn-hero .dn-top{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;column-gap:.55rem}' +
+'main .dn-hero .dn-top>div:nth-child(2){display:contents}main .dn-hero .dn-avatar{grid-column:1;grid-row:1/3}' +
+'main .dn-hero .dn-greet{grid-column:2;grid-row:1;align-self:end;min-width:0}main .dn-hero .dn-role{grid-column:2;grid-row:2;justify-self:start;align-self:start}' +
+'main .dn-hero .dn-hbell{grid-column:3;grid-row:1/3}main .dn-hero .dn-ibtn:not(.dn-hbell){grid-column:4;grid-row:1/3}' +
+'main .dn-hero .dn-name{grid-column:1/-1;grid-row:3;margin-top:.55rem;overflow-wrap:anywhere;line-height:1.3}' +
+'main .dn-hero .dn-ibtn,main .dn-hero .dn-ibtn+.dn-ibtn{margin:0;width:40px;height:40px;flex-shrink:0;align-self:center}' +
+'main .dn-hero .dn-avatar{width:clamp(40px,12vw,52px);height:clamp(40px,12vw,52px)}' +
+'main .dn-hero .dn-next b{font-size:clamp(.9rem,4.2vw,1.1rem)}main .dn-hero #hm-count{font-size:clamp(1rem,4.8vw,1.25rem);white-space:nowrap}' +
+'main .dn-hero .dn-loc{align-items:flex-start}' +
+'@media (max-width:370px){main .dn-hero .dn-top{column-gap:.4rem}main .dn-hero .dn-ibtn,main .dn-hero .dn-ibtn+.dn-ibtn{width:34px;height:34px;border-radius:10px}main .dn-hero .dn-name{font-size:.9rem}main .dn-hero .dn-clock{font-size:1.65rem}}';
+document.head.appendChild(s);
+})();

@@ -4,7 +4,7 @@ export const PASSLOC = [
 f('passEnabled', 'Allow clients to use a passcode', 'toggle', true, { g: 'Passcode' }),
 f('passMaxTries', 'Wrong tries before a short lock', 'number', 5, { g: 'Passcode', mn: 3, mx: 10 }),
 f('passLockSecs', 'Lock time after too many tries (seconds)', 'number', 30, { g: 'Passcode', mn: 10, mx: 600 }),
-f('passRelockMins', 'Ask again after the app was away (minutes, 0 = every time)', 'number', 1, { g: 'Passcode', mn: 0, mx: 60 })
+f('passAwayMins', 'Ask for the passcode after the app was away (minutes, 0 = every time)', 'number', 60, { g: 'Passcode', mn: 0, mx: 600 })
 ,
 f('passDefault', 'Offer passcode login as soon as a client signs in', 'toggle', true, { g: 'Passcode' }),
 f('passSix', 'Allow 6-digit passcodes', 'toggle', true, { g: 'Passcode' }),

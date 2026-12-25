@@ -139,7 +139,7 @@ function boot() {
 boot();
 
 function hijri(now, off) {
-  try { return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(now.getTime() + (off || 0) * 86400000)) + ' AH'; } catch { return ''; }
+  try { return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(now.getTime() + (off || 0) * 86400000)).replace(/\s*AH$/, '') + ' AH'; } catch { return ''; }
 }
 
 export function renderHero(c) {
@@ -158,7 +158,7 @@ export function renderHero(c) {
     '<span class="dn-role">' + (isSuper ? ico('crown', 12) + ' SUPER ADMINISTRATOR' : ico('user', 12) + ' MEMBER') + '</span></div>' +
     '<button class="dn-ibtn" data-theme-cycle aria-label="Change theme">' + ico('palette', 19) + '</button></div>' +
     '<div class="dn-clock" id="hero-clock">' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) + '</div>' +
-    '<div class="dn-date">' + esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '  |  ' + esc(hijri(now, state.settings.hijriOffset)) + '</div>' +
+    '<div class="dn-date">' + esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '<br>' + esc(hijri(now, state.settings.hijriOffset)) + '</div>' +
     '<div class="dn-loc">' + ico('pin', 13) + ' ' + esc(state.settings.locationName) + '</div>' +
     '<div class="dn-next"><div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;"><div><div style="font-size:.64rem;color:#bbb;letter-spacing:1px;">NEXT PRAYER</div><b>' + t(schedule.nextPrayer) + '  ' + fmt(next) + '</b></div>' +
     '<div id="hm-count" style="font-family:monospace;font-size:1.25rem;font-weight:900;">--:--:--</div></div>' +
