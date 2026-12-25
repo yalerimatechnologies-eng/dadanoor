@@ -138,9 +138,7 @@ function boot() {
 }
 boot();
 
-function hijri(now, off) {
-  try { return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(now.getTime() + (off || 0) * 86400000)).replace(/\s*AH$/, '') + ' AH'; } catch { return ''; }
-}
+const hijri = (now, off) => { try { const o = {}; new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(new Date(now.getTime() + (off || 0) * 86400000)).forEach((x) => { o[x.type] = parseInt(x.value, 10); }); const n = ['Muharram', 'Safar', 'Rabi al-Awwal', 'Rabi al-Thani', 'Jumada al-Ula', 'Jumada al-Akhirah', 'Rajab', 'Shaban', 'Ramadan', 'Shawwal', 'Dhul Qadah', 'Dhul Hijjah'][o.month - 1]; return n ? o.day + ' ' + n + ' ' + (o.year || o.relatedYear) + ' AH' : ''; } catch { return ''; } };
 
 export function renderHero(c) {
   const { state, schedule, t, fmt } = c;

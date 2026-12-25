@@ -55,6 +55,11 @@ export async function initApp() {
   state.settings = data.settings;
   const clients = state.profiles.filter(p => p.role === 'client');
   state.clientTab = clients.length > 0 ? 'login' : 'register';
+  try {
+    const sess = JSON.parse(localStorage.getItem('dn_session') || 'null');
+    const u = sess && state.profiles.find(p => p.id === sess.id);
+    if (u) { state.activeUser = u; state.isAuthenticated = true; state.dashTab = sess.tab || 'home'; }
+  } catch (e) {}
   applyDocumentTheme();
   render();
 
@@ -4074,5 +4079,23 @@ s.textContent =
 '#dn-nsheet{position:fixed;inset:0;z-index:99995;display:flex;align-items:flex-start;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 10px 10px;background:rgba(5,5,8,.65)}' +
 '#dn-nsheet .dn-nb{width:100%;max-width:460px;margin:0}#dn-nsheet .dn-nb-b{max-height:72vh;max-height:72dvh;overflow:auto;overscroll-behavior:contain}' +
 '';
+document.head.appendChild(s);
+})();
+
+/* dn-v26: lock after an hour without a touch, even while the app stays open */
+let dnTouched = Date.now();
+function dnIdleCheck() {
+const mins = dnAwayMins();
+if (mins <= 0 || !state.isAuthenticated || !state.activeUser || !dnPRec(state.activeUser) || document.getElementById('dn-lock')) return false;
+if (Date.now() - dnTouched < mins * 60000) return false;
+dnUnlocked = false; dnLockCheck(); return true;
+}
+['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(function (n) {
+window.addEventListener(n, function () { if (!dnIdleCheck()) dnTouched = Date.now(); }, { capture: true, passive: true });
+});
+setInterval(dnIdleCheck, 30000);
+(function () {
+const s = document.createElement('style'); s.id = 'dn-v26-css';
+s.textContent = '.dn-home{gap:.75rem!important;padding-top:.25rem}.dn-home>.noor-glass-card,.dn-home>.dn-hubcard,main .dn-hero.dn-h25,#dn-hub,#dn-ann{border-radius:1.5rem!important}';
 document.head.appendChild(s);
 })();

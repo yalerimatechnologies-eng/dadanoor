@@ -17,7 +17,7 @@ function stats(n) {
   }
   return { rows, pd, cd, pt: n * 5, ct: n * 5 };
 }
-const hijri = (now, off) => { try { return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(now.getTime() + (off || 0) * 86400000)) + ' AH'; } catch { return ''; } };
+const hijri = (now, off) => { try { const o = {}; new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(new Date(now.getTime() + (off || 0) * 86400000)).forEach((x) => { o[x.type] = parseInt(x.value, 10); }); const n = ['Muharram', 'Safar', 'Rabi al-Awwal', 'Rabi al-Thani', 'Jumada al-Ula', 'Jumada al-Akhirah', 'Rajab', 'Shaban', 'Ramadan', 'Shawwal', 'Dhul Qadah', 'Dhul Hijjah'][o.month - 1]; return n ? o.day + ' ' + n + ' ' + (o.year || o.relatedYear) + ' AH' : ''; } catch { return ''; } };
 const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
 const bar = (p) => '<div class="rp-bar"><i style="width:' + p + '%"></i></div>';
 const B = 'padding:0.7rem 0.9rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;';
