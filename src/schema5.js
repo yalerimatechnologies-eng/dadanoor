@@ -5,6 +5,11 @@ f('passEnabled', 'Allow clients to use a passcode', 'toggle', true, { g: 'Passco
 f('passMaxTries', 'Wrong tries before a short lock', 'number', 5, { g: 'Passcode', mn: 3, mx: 10 }),
 f('passLockSecs', 'Lock time after too many tries (seconds)', 'number', 30, { g: 'Passcode', mn: 10, mx: 600 }),
 f('passRelockMins', 'Ask again after the app was away (minutes, 0 = every time)', 'number', 1, { g: 'Passcode', mn: 0, mx: 60 })
+,
+f('passDefault', 'Offer passcode login as soon as a client signs in', 'toggle', true, { g: 'Passcode' }),
+f('passSix', 'Allow 6-digit passcodes', 'toggle', true, { g: 'Passcode' }),
+f('passIdleDays', 'Sign out after the app is unused for (days, 0 = never)', 'number', 7, { g: 'Sign out', mn: 0, mx: 90 }),
+f('heroBell', 'Show the notification bell on the Home card', 'toggle', true, { g: 'Home card' })
 ] },
 { id: 'locrules', title: 'Location, Sahur & Iftar', icon: 'clock', sub: 'Location detection, permission set-up and fasting-time rules for every client.', fields: [
 f('askSetup', 'Ask clients to allow location and notifications after sign-up', 'toggle', true, { g: 'Location' }),

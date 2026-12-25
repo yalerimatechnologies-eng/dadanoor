@@ -3796,7 +3796,7 @@ return dnKeypad({
 id: 'dn-lock', title: 'Welcome back' + (nm ? ', ' + nm : ''), sub: 'Enter your passcode', len: (dnPRec(u) || {}).n || 4, extra: 'Forgot passcode? Sign in again',
 onExtra: function (b) {
 if (!armed) { armed = true; b.textContent = 'Tap again to sign out'; setTimeout(function () { armed = false; b.textContent = 'Forgot passcode? Sign in again'; }, 4000); }
-else dnPassSignOut();
+else { dnLoginSkip = true; try { localStorage.removeItem(dnPKey(u)); } catch (e) { } dnPassSignOut(); }
 },
 onDone: async function (c) {
 const f = dnJ('dn_pass_f', { n: 0, until: 0 });
@@ -3810,7 +3810,7 @@ dnW('dn_pass_f', f); return { ok: false, msg: 'Wrong passcode. ' + (max - f.n) +
 }
 function dnLockCheck() {
 const u = state.activeUser, C = window.__DNC || {};
-if (!state.isAuthenticated || !u) { dnUnlocked = false; dnLockSeen = false; dnRestoring = false; dnSuDone = false; if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } return; }
+if (!state.isAuthenticated || !u) { dnUnlocked = false; dnLockSeen = false; try { if (!localStorage.getItem('dn_session')) dnRestoring = false; } catch (e) { } dnSuDone = false; if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } return; }
 if (!dnLockSeen) { dnLockSeen = true; if (!dnRestoring) dnUnlocked = true; }
 const need = u.role !== 'superadmin' && C.passEnabled !== false && dnPRec(u);
 if (!need) { if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } return; }
@@ -3826,11 +3826,13 @@ if (state.isAuthenticated && state.activeUser && dnPRec(state.activeUser) && awa
 function dnPassAsk(u, title, ok) {
 dnKeypad({ id: 'dn-kp', title: title, sub: '', len: (dnPRec(u) || {}).n || 4, cancel: true, z: 300001, onDone: async function (c) { if (await dnPVerify(u, c)) { setTimeout(ok, 0); return { ok: true }; } return { ok: false, msg: 'Wrong passcode.' }; } });
 }
-function dnPassSet(u, n) { /* dn-v22-pass6 */
-n = n === 6 ? 6 : 4;
+function dnPassSet(u, n) {
+n = n === 6 && (window.__DNC || {}).passSix !== false ? 6 : 4;
 let first = '';
 dnKeypad({
 id: 'dn-kp', title: 'Create passcode', sub: 'Choose ' + n + ' digits', len: n, cancel: true, z: 300001,
+extra: (window.__DNC || {}).passSix === false ? '' : 'Use ' + (n === 4 ? 6 : 4) + ' digits instead',
+onExtra: function () { dnPassSet(u, n === 4 ? 6 : 4); },
 onDone: async function (c, api) {
 if (!first) { first = c; api.title('Confirm passcode'); api.sub('Enter the same ' + n + ' digits'); return { keep: true }; }
 if (c !== first) { first = ''; api.title('Create passcode'); return { ok: false, msg: 'They did not match. Start again.' }; }
@@ -3838,6 +3840,7 @@ const a = new Uint8Array(8); crypto.getRandomValues(a);
 const salt = Array.from(a).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
 dnW(dnPKey(u), { h: await dnSha('pc1|' + salt + '|' + c), s: salt, n: n });
 dnW('dn_pass_f', { n: 0, until: 0 }); dnUnlocked = true;
+try { localStorage.removeItem(dnPOff(u)); } catch (e) { }
 return { ok: true };
 },
 after: function () { UI.toast('Passcode saved'); render(); }
@@ -3849,19 +3852,18 @@ if (!state.isAuthenticated || state.dashTab !== 'settings' || !state.activeUser 
 const main = document.querySelector('main'); if (!main) return;
 const has = !!dnPRec(state.activeUser);
 const el = document.createElement('div'); el.id = 'dn-pass-card'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
-el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">App passcode</h3><p style="font-size:.76rem;opacity:.8;margin:.4rem 0 .7rem;">' + (has ? 'On. Opening the app asks for your passcode instead of your email and PIN.' : 'Set a 4 or 6 digit passcode to open DADA NOOR quickly with an on-screen keypad.') + '</p><div style="display:grid;grid-template-columns:' + '1fr 1fr' + ';gap:.4rem;">' + (has ? '<button class="dn-cm-chip" data-pc="set4">New 4-digit</button><button class="dn-cm-chip" data-pc="set6">New 6-digit</button><button class="dn-cm-chip" data-pc="remove">Remove</button><button class="dn-cm-chip" data-pc="lock">Lock now</button>' : '<button class="dn-cm-chip on" data-pc="set4">Set 4 digits</button><button class="dn-cm-chip on" data-pc="set6">Set 6 digits</button>') + '</div>';
+el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">Passcode login</h3><p style="font-size:.76rem;opacity:.8;margin:.4rem 0 .7rem;">' + (has ? 'On. You sign in with your passcode.' : 'Off. You sign in with your email and PIN.') + '</p><button type="button" class="dn-nb-tg' + (has ? ' on' : '') + '" data-pc="toggle" role="switch" aria-checked="' + has + '" style="width:100%;margin-bottom:.5rem;color:inherit;border-color:currentColor;"><span>Use passcode</span><i></i></button>' + (has ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;"><button class="dn-cm-chip" data-pc="change">Change passcode</button><button class="dn-cm-chip" data-pc="lock">Lock now</button></div>' : '');
 main.insertBefore(el, main.children[1] || null);
 try { dnSettingsAcc(); } catch (e) { }
 }
 document.addEventListener('click', function (e) {
 const b = e.target.closest && e.target.closest('[data-pc]'); if (!b || !state.activeUser) return;
-const a = b.dataset.pc, u = state.activeUser;
-const n = a === 'set6' ? 6 : 4;
-if ((a === 'set4' || a === 'set6') && !dnPRec(u)) dnPassSet(u, n);
-else if (a === 'lock') { dnUnlocked = false; dnLockCheck(); }
+const a = b.dataset.pc, u = state.activeUser, r = dnPRec(u);
+if (!r) { if (a === 'toggle') dnPassSet(u, 4); return; }
+if (a === 'lock') { dnUnlocked = false; dnLockCheck(); }
 else dnPassAsk(u, 'Enter current passcode', function () {
-if (a === 'remove') { try { localStorage.removeItem(dnPKey(u)); } catch (x) { } UI.toast('Passcode removed'); render(); }
-else dnPassSet(u, n);
+if (a === 'toggle') { try { localStorage.removeItem(dnPKey(u)); localStorage.setItem(dnPOff(u), '1'); } catch (x) { } UI.toast('Passcode login is off'); render(); }
+else dnPassSet(u, r.n || 4);
 });
 });
 
@@ -3965,4 +3967,82 @@ _dnRender21();
 try { dnLockCheck(); } catch (e) { }
 try { dnPassCardMount(); } catch (e) { }
 try { dnSetupSoon(); } catch (e) { }
+};
+
+/* dn-v23: passcode is the default login, auto sign-out, solid lock screen, hero bell */
+var dnLoginSkip = false;
+const dnPOff = function (u) { return 'dn_passoff_' + String((u && u.email) || '').toLowerCase(); };
+let dnAsked = '', dnAway = 0;
+function dnReadAway() { try { const t = Number(localStorage.getItem('dn_seen') || 0); dnAway = t ? Date.now() - t : 0; } catch (e) { } }
+function dnIdleDue() { const v = (window.__DNC || {}).passIdleDays, d = v === undefined || v === '' ? 7 : Number(v); return d > 0 && dnAway > d * 864e5; }
+function dnSeen() { if (state.isAuthenticated && !dnIdleDue()) { try { localStorage.setItem('dn_seen', String(Date.now())); } catch (e) { } } }
+dnReadAway();
+setInterval(function () { if (document.visibilityState === 'visible') dnSeen(); }, 60000);
+document.addEventListener('visibilitychange', function () {
+if (document.visibilityState === 'hidden') { dnSeen(); return; }
+dnReadAway(); if (dnIdleDue() && state.isAuthenticated) render();
+});
+
+(function () {
+const s = document.createElement('style'); s.id = 'dn-v23-css';
+s.textContent =
+'html.dn-locked,html.dn-locked body{overflow:hidden!important;overscroll-behavior:none}' +
+'html.dn-locked body>*:not(.dn-kp):not(#dn-ring){visibility:hidden!important;pointer-events:none!important}' +
+'.dn-kp{overflow:auto;overscroll-behavior:contain}' +
+'.dn-hero .dn-ibtn+.dn-ibtn{margin-left:-.35rem}.dn-hbell{position:relative;flex-shrink:0}' +
+'.dn-hbell i{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;border:2px solid #0b0b0f}';
+document.head.appendChild(s);
+new MutationObserver(function () { document.documentElement.classList.toggle('dn-locked', !!document.querySelector('#dn-lock,#dn-login-pass')); }).observe(document.body, { childList: true });
+})();
+
+/* signed out on this phone: the passcode screen is the login */
+function dnLoginPass() {
+const open = document.getElementById('dn-login-pass'), C = window.__DNC || {};
+let last = '', sess = null;
+try { last = localStorage.getItem('dn_pass_last') || ''; sess = localStorage.getItem('dn_session'); } catch (e) { }
+const p = last && (state.profiles || []).find(function (x) { return String(x.email || '').toLowerCase() === last; });
+const ok = !state.isAuthenticated && !sess && !dnLoginSkip && C.passEnabled !== false && state.portalMode !== 'superadmin' && p && p.role !== 'superadmin' && dnStOf(p) === 'active' && dnPRec(p);
+if (!ok) { if (open) open.remove(); return; }
+if (open) return;
+const max = Number(C.passMaxTries) || 5, secs = Number(C.passLockSecs) || 30, nm = String(p.name || '').trim().split(' ')[0];
+dnKeypad({
+id: 'dn-login-pass', title: 'Welcome back' + (nm ? ', ' + nm : ''), sub: 'Enter your passcode to sign in', len: dnPRec(p).n || 4, extra: 'Use email and PIN instead',
+onExtra: function () { dnLoginSkip = true; document.getElementById('dn-login-pass')?.remove(); },
+onDone: async function (c) {
+const f = dnJ('dn_pass_f', { n: 0, until: 0 });
+if (Date.now() < f.until) return { ok: false, msg: 'Too many tries. Wait ' + Math.ceil((f.until - Date.now()) / 1000) + 's.' };
+if (await dnPVerify(p, c)) { dnW('dn_pass_f', { n: 0, until: 0 }); return { ok: true }; }
+f.n = (f.n || 0) + 1;
+if (f.n >= max) { f.until = Date.now() + secs * 1000; f.n = 0; dnW('dn_pass_f', f); return { ok: false, msg: 'Too many tries. Wait ' + secs + 's.' }; }
+dnW('dn_pass_f', f); return { ok: false, msg: 'Wrong passcode. ' + (max - f.n) + ' tries left.' };
+},
+after: function () { dnUnlocked = true; dnLockSeen = true; dnRestoring = false; dnAway = 0; state.activeUser = p; state.isAuthenticated = true; state.dashTab = 'home'; state.errorMsg = ''; render(); }
+});
+}
+
+function dnBellMount() {
+const top = document.querySelector('main .dn-hero .dn-top');
+if (!top || (window.__DNC || {}).heroBell === false || top.querySelector('.dn-hbell')) return;
+const pal = top.querySelector('.dn-ibtn'), perm = ('Notification' in window) ? Notification.permission : 'default';
+const b = document.createElement('button'); b.type = 'button'; b.className = 'dn-ibtn dn-hbell'; b.setAttribute('aria-label', 'Notifications');
+b.innerHTML = ico('bell', 19) + '<i style="background:' + (perm === 'granted' ? '#1fb868' : perm === 'denied' ? '#FF1744' : '#D4AF37') + '"></i>';
+b.onclick = function () { dnNOpen = true; dnInjectBar(true); document.getElementById('dn-nbar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+top.insertBefore(b, pal);
+if (typeof DN_PA !== 'undefined' && DN_PA) DN_PA.status().then(function (s) { const i = b.querySelector('i'); if (i) i.style.background = s.notifications ? '#1fb868' : '#FF1744'; }).catch(function () { });
+}
+
+const _dnRender23 = render;
+render = function () {
+if (dnIdleDue() && state.isAuthenticated) { dnAway = 0; dnLoginSkip = false; dnPassSignOut(); return; }
+_dnRender23();
+const u = state.activeUser, C = window.__DNC || {};
+try {
+if (state.isAuthenticated && u && u.role !== 'superadmin') {
+dnSeen();
+if (dnPRec(u)) localStorage.setItem('dn_pass_last', String(u.email || '').toLowerCase());
+else if (C.passEnabled !== false && C.passDefault !== false && !localStorage.getItem(dnPOff(u)) && dnAsked !== u.id && !document.getElementById('dn-kp')) { dnAsked = u.id; dnPassSet(u, 4); }
+} else if (!state.isAuthenticated) { dnAsked = ''; document.getElementById('dn-kp')?.remove(); }
+} catch (e) { }
+try { dnLoginPass(); } catch (e) { }
+try { dnBellMount(); } catch (e) { }
 };
