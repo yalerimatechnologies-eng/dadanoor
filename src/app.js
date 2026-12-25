@@ -16,7 +16,6 @@ import * as P from './pages.js';
 import { notifCfg, setNotifConfig, NOTIF_DEFAULTS, notifState, requestNotifPermission, clearStatusNotification, fillTpl, notifyStatusRich } from './notify.js';
 import { cloudCfg, saveCloudCfg, cloudCheck, cloudGetSettings, cloudPutSettings, cloudPutProfiles, cloudCountProfiles, cloudProfileExists } from './cloud.js';
 import { dnIcon } from './icons.js';
-import './install.js';
 import { setupDeviceAccess, notifyPrayer, notifyStatus, notifyReminder } from './notify.js';
 import { computePrayers, formatHijri } from './prayerEngine.js';
 import {
