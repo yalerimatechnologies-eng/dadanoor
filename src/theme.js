@@ -152,18 +152,38 @@ export function renderHero(c) {
   schedule.list.forEach(p => { if (p.time <= now) prev = p.time; });
   const start = prev || new Date(next.getTime() - 6 * 3600000);
   const pct = Math.max(0, Math.min(100, ((now - start) / (next - start)) * 100));
-  return '<div class="dn-hero' + (isSuper ? ' gold' : '') + '">' +
+  return '<div class="dn-hero dn-h25' + (isSuper ? ' gold' : '') + '">' + /* dn-v25-hero */
     '<div class="dn-top"><div class="dn-avatar">' + esc((u.name || '?').trim().charAt(0).toUpperCase()) + '</div>' +
-    '<div><div class="dn-greet">' + greet + '</div><div class="dn-name">Assalamu Alaikum, ' + esc(u.name) + '</div>' +
-    '<span class="dn-role">' + (isSuper ? ico('crown', 12) + ' SUPER ADMINISTRATOR' : ico('user', 12) + ' MEMBER') + '</span></div>' +
-    '<button class="dn-ibtn" data-theme-cycle aria-label="Change theme">' + ico('palette', 19) + '</button></div>' +
-    '<div class="dn-clock" id="hero-clock">' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) + '</div>' +
-    '<div class="dn-date">' + esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '<br>' + esc(hijri(now, state.settings.hijriOffset)) + '</div>' +
-    '<div class="dn-loc">' + ico('pin', 13) + ' ' + esc(state.settings.locationName) + '</div>' +
-    '<div class="dn-next"><div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;"><div><div style="font-size:.64rem;color:#bbb;letter-spacing:1px;">NEXT PRAYER</div><b>' + t(schedule.nextPrayer) + '  ' + fmt(next) + '</b></div>' +
-    '<div id="hm-count" style="font-family:monospace;font-size:1.25rem;font-weight:900;">--:--:--</div></div>' +
+    '<div class="dn-who"><div class="dn-greet">' + greet + (isSuper ? ' · ' + ico('crown', 11) + ' Admin' : '') + '</div><div class="dn-name">' + esc(u.name) + '</div></div>' +
+    '<button class="dn-ibtn" data-theme-cycle aria-label="Change theme">' + ico('palette', 18) + '</button></div>' +
+    '<div class="dn-mid"><div class="dn-clock" id="hero-clock">' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) + '</div>' +
+    '<div class="dn-date">' + esc(now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })) + '<br>' + esc(hijri(now, state.settings.hijriOffset)) + '</div></div>' +
+    '<div class="dn-loc">' + ico('pin', 12) + '<span>' + esc(state.settings.locationName) + '</span></div>' +
+    '<div class="dn-next"><div class="dn-nrow"><div><small>NEXT PRAYER</small><b>' + t(schedule.nextPrayer) + '  ' + fmt(next) + '</b></div><div id="hm-count">--:--:--</div></div>' +
     '<div class="dn-track"><i id="hero-bar" data-s="' + start.getTime() + '" data-e="' + next.getTime() + '" style="width:' + pct + '%"></i></div></div></div>';
 }
+(function () {
+  const s = document.createElement('style'); s.id = 'dn-v25-css';
+  const H = 'main .dn-hero.dn-h25';
+  s.textContent =
+    H + '{padding:.85rem!important;border-radius:1.4rem;margin:0}' +
+    H + ' .dn-top{display:flex;align-items:center;gap:.55rem}' +
+    H + ' .dn-avatar{width:40px;height:40px;font-size:1.05rem;border-width:1.5px}' +
+    H + ' .dn-who{flex:1;min-width:0}' + H + ' .dn-greet{font-size:.68rem}' +
+    H + ' .dn-name{font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    H + ' .dn-ibtn{margin:0;width:38px;height:38px;flex-shrink:0;border-radius:50%}' +
+    H + ' .dn-mid{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.7rem}' +
+    H + ' .dn-clock{font-size:clamp(1.45rem,7.4vw,2rem);margin:0;white-space:nowrap;line-height:1.1}' +
+    H + ' .dn-date{font-size:.68rem;text-align:right;line-height:1.45}' +
+    H + ' .dn-loc{margin-top:.25rem;min-width:0}' + H + ' .dn-loc span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    H + ' .dn-next{margin-top:.65rem;padding:.55rem .7rem;border-radius:.9rem}' +
+    H + ' .dn-nrow{display:flex;justify-content:space-between;align-items:center;gap:.5rem}' +
+    H + ' small{display:block;font-size:.58rem;letter-spacing:1px;color:#bbb}' +
+    H + ' .dn-next b{font-size:clamp(.86rem,4vw,1.02rem)}' +
+    H + ' #hm-count{font:900 clamp(.95rem,4.6vw,1.15rem) monospace;white-space:nowrap}' +
+    H + ' .dn-track{height:4px;margin-top:.45rem}';
+  document.head.appendChild(s);
+})();
 
 const INP = 'padding:0.7rem 0.9rem;border:1px solid rgba(192,192,192,0.4);border-radius:0.8rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;';
 const ON = 'padding:0.7rem 0.9rem;border:none;border-radius:0.8rem;background:var(--red);color:#fff;font-weight:800;font-size:0.76rem;cursor:pointer;';
