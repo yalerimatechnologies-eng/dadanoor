@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-cd ~/dada-noor || exit 1
+cd ~/dadanoor || exit 1
 T="${TMPDIR:-$PREFIX/tmp}"; mkdir -p "$T"
 for f in src/*.js; do cp "$f" "$T/rl.mjs"; node --check "$T/rl.mjs" 2>/dev/null || { echo "Syntax error in $f. Release stopped."; exit 1; }; done
 cp sw.js "$T/rl_sw.js"; node --check "$T/rl_sw.js" 2>/dev/null || { echo "Syntax error in sw.js. Release stopped."; exit 1; }

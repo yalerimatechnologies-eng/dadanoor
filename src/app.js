@@ -3723,3 +3723,244 @@ dnUpdCheck = async function () {
   d.onclick = function (e) { if (e.target.closest('[data-u=later]')) { try { sessionStorage.setItem('dn_updlater', key); } catch (x) { } d.remove(); } };
   document.body.appendChild(d);
 };
+
+/* dn-v21-pass: on-screen passcode, automatic location, permission set-up */
+(function () {
+if (document.getElementById('dn-v21-css')) return;
+const s = document.createElement('style'); s.id = 'dn-v21-css';
+s.textContent =
+'.dn-kp{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(circle at 50% 0%,rgba(255,23,68,.3),transparent 65%),#05050a;color:#fff;font-family:system-ui,sans-serif}' +
+'.dn-kp-c{width:100%;max-width:340px;text-align:center}.dn-kp-c img{width:64px;height:64px;border-radius:50%;margin-bottom:.4rem}' +
+'.dn-kp-t{font-size:1.15rem;font-weight:900}.dn-kp-s{font-size:.8rem;color:#c9ccd6;min-height:1.3em;margin:.25rem 0 .9rem}' +
+'.dn-kp-d{display:flex;justify-content:center;gap:14px;margin-bottom:.9rem}.dn-kp-d i{width:15px;height:15px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}' +
+'.dn-kp-d i.on{background:var(--red,#FF1744);border-color:var(--red,#FF1744);box-shadow:0 0 12px rgba(255,23,68,.5)}.dn-kp-d.bad{animation:dnShk .35s}' +
+'@keyframes dnShk{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}' +
+'.dn-kp-g{display:grid;grid-template-columns:repeat(3,72px);gap:14px;justify-content:center}' +
+'.dn-kp-g button{height:72px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:linear-gradient(145deg,rgba(255,255,255,.2),rgba(255,255,255,.05)),rgba(24,28,46,.5);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;font-size:1.6rem;font-weight:700;cursor:pointer;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),0 6px 14px rgba(0,0,0,.4);transition:transform .08s}' +
+'.dn-kp-g button:active{transform:scale(.92);background:var(--red,#FF1744)}.dn-kp-g button.f{font-size:.76rem;font-weight:800;color:#c9ccd6;background:none;border-color:transparent;box-shadow:none}' +
+'.dn-kp-x{margin-top:1.1rem;background:none;border:0;color:#c9ccd6;font-size:.8rem;text-decoration:underline;cursor:pointer}';
+document.head.appendChild(s);
+})();
+
+function dnKeypad(o) {
+const id = o.id || 'dn-kp'; document.getElementById(id)?.remove();
+const len = o.len || 4; let code = '', busy = false;
+const d = document.createElement('div'); d.id = id; d.className = 'dn-kp'; d.style.zIndex = String(o.z || 300000);
+const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button type="button" data-k="' + n + '">' + n + '</button>'; }).join('');
+d.innerHTML = '<div class="dn-kp-c"><img src="./public/icon-round-192.png" alt=""><div class="dn-kp-t"></div><div class="dn-kp-s"></div><div class="dn-kp-d">' + '<i></i>'.repeat(len) + '</div><div class="dn-kp-g">' + keys + (o.cancel ? '<button type="button" class="f" data-k="cancel">Cancel</button>' : '<span></span>') + '<button type="button" data-k="0">0</button><button type="button" class="f" data-k="del">Delete</button></div>' + (o.extra ? '<button type="button" class="dn-kp-x" data-k="extra">' + dnEsc(o.extra) + '</button>' : '') + '</div>';
+const T = d.querySelector('.dn-kp-t'), S = d.querySelector('.dn-kp-s'), D = d.querySelector('.dn-kp-d');
+function paint() { D.querySelectorAll('i').forEach(function (x, i) { x.classList.toggle('on', i < code.length); }); }
+const kd = function (e) { if (/^[0-9]$/.test(e.key)) push(e.key); else if (e.key === 'Backspace' && !busy) { code = code.slice(0, -1); paint(); } };
+const api = { title: function (t) { T.textContent = t; }, sub: function (t) { S.textContent = t; }, clear: function () { code = ''; paint(); }, close: function () { document.removeEventListener('keydown', kd); d.remove(); } };
+async function push(n) {
+if (busy || code.length >= len) return;
+code += n; paint(); try { navigator.vibrate && navigator.vibrate(8); } catch (e) { }
+if (code.length < len) return;
+busy = true; const c = code; let r = null;
+try { r = await o.onDone(c, api); } catch (e) { r = { ok: false, msg: 'Something went wrong.' }; }
+busy = false;
+if (!r || r.keep) { code = ''; paint(); }
+else if (r.ok) { api.close(); if (o.after) o.after(); }
+else { D.classList.add('bad'); S.textContent = r.msg || ''; setTimeout(function () { D.classList.remove('bad'); code = ''; paint(); }, 350); }
+}
+d.addEventListener('click', function (e) {
+const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k;
+if (k === 'del') { if (!busy) { code = code.slice(0, -1); paint(); } }
+else if (k === 'cancel') { api.close(); if (o.onCancel) o.onCancel(); }
+else if (k === 'extra') { if (o.onExtra) o.onExtra(b); }
+else push(k);
+});
+document.addEventListener('keydown', kd);
+T.textContent = o.title || ''; S.textContent = o.sub || '';
+document.body.appendChild(d); return api;
+}
+
+const dnPKey = function (u) { return 'dn_pass_' + String((u && u.email) || '').toLowerCase(); };
+const dnPRec = function (u) { return dnJ(dnPKey(u), null); };
+let dnUnlocked = false, dnLockSeen = false, dnRestoring = false, dnHiddenAt = 0, dnLockApi = null, dnSuDone = false;
+try { dnRestoring = !!localStorage.getItem('dn_session'); } catch (e) { }
+async function dnPVerify(u, code) { const r = dnPRec(u); if (!r) return true; return (await dnSha('pc1|' + r.s + '|' + code)) === r.h; }
+
+function dnPassSignOut() {
+try { stopAdhanPlayback(); } catch (e) { }
+try { localStorage.removeItem('dn_session'); } catch (e) { }
+if (dnLockApi) { dnLockApi.close(); dnLockApi = null; }
+state.isAuthenticated = false; state.activeUser = null; state.errorMsg = '';
+dnUnlocked = false; dnLockSeen = false; dnRestoring = false; dnSuDone = false;
+render();
+}
+function dnLockShow(u) {
+const C = window.__DNC || {}, max = Number(C.passMaxTries) || 5, secs = Number(C.passLockSecs) || 30;
+const nm = String(u.name || '').trim().split(' ')[0]; let armed = false;
+return dnKeypad({
+id: 'dn-lock', title: 'Welcome back' + (nm ? ', ' + nm : ''), sub: 'Enter your passcode', len: 4, extra: 'Forgot passcode? Sign in again',
+onExtra: function (b) {
+if (!armed) { armed = true; b.textContent = 'Tap again to sign out'; setTimeout(function () { armed = false; b.textContent = 'Forgot passcode? Sign in again'; }, 4000); }
+else dnPassSignOut();
+},
+onDone: async function (c) {
+const f = dnJ('dn_pass_f', { n: 0, until: 0 });
+if (Date.now() < f.until) return { ok: false, msg: 'Too many tries. Wait ' + Math.ceil((f.until - Date.now()) / 1000) + 's.' };
+if (await dnPVerify(u, c)) { dnW('dn_pass_f', { n: 0, until: 0 }); dnUnlocked = true; return { ok: true }; }
+f.n = (f.n || 0) + 1;
+if (f.n >= max) { f.until = Date.now() + secs * 1000; f.n = 0; dnW('dn_pass_f', f); return { ok: false, msg: 'Too many tries. Wait ' + secs + 's.' }; }
+dnW('dn_pass_f', f); return { ok: false, msg: 'Wrong passcode. ' + (max - f.n) + ' tries left.' };
+}
+});
+}
+function dnLockCheck() {
+const u = state.activeUser, C = window.__DNC || {};
+if (!state.isAuthenticated || !u) { dnUnlocked = false; dnLockSeen = false; dnRestoring = false; dnSuDone = false; if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } return; }
+if (!dnLockSeen) { dnLockSeen = true; if (!dnRestoring) dnUnlocked = true; }
+const need = u.role !== 'superadmin' && C.passEnabled !== false && dnPRec(u);
+if (!need) { if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } return; }
+if (!dnUnlocked && !document.getElementById('dn-lock')) dnLockApi = dnLockShow(u);
+}
+document.addEventListener('visibilitychange', function () {
+if (document.visibilityState === 'hidden') { dnHiddenAt = Date.now(); return; }
+if (!dnHiddenAt) return;
+const m = Number((window.__DNC || {}).passRelockMins), away = Date.now() - dnHiddenAt; dnHiddenAt = 0;
+if (state.isAuthenticated && state.activeUser && dnPRec(state.activeUser) && away >= (isNaN(m) ? 1 : m) * 60000) { dnUnlocked = false; dnLockCheck(); }
+});
+
+function dnPassAsk(u, title, ok) {
+dnKeypad({ id: 'dn-kp', title: title, sub: '', len: 4, cancel: true, z: 300001, onDone: async function (c) { if (await dnPVerify(u, c)) { setTimeout(ok, 0); return { ok: true }; } return { ok: false, msg: 'Wrong passcode.' }; } });
+}
+function dnPassSet(u) {
+let first = '';
+dnKeypad({
+id: 'dn-kp', title: 'Create passcode', sub: 'Choose 4 digits', len: 4, cancel: true, z: 300001,
+onDone: async function (c, api) {
+if (!first) { first = c; api.title('Confirm passcode'); api.sub('Enter the same 4 digits'); return { keep: true }; }
+if (c !== first) { first = ''; api.title('Create passcode'); return { ok: false, msg: 'They did not match. Start again.' }; }
+const a = new Uint8Array(8); crypto.getRandomValues(a);
+const salt = Array.from(a).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+dnW(dnPKey(u), { h: await dnSha('pc1|' + salt + '|' + c), s: salt });
+dnW('dn_pass_f', { n: 0, until: 0 }); dnUnlocked = true;
+return { ok: true };
+},
+after: function () { UI.toast('Passcode saved'); render(); }
+});
+}
+function dnPassCardMount() {
+document.getElementById('dn-pass-card')?.remove();
+if (!state.isAuthenticated || state.dashTab !== 'settings' || !state.activeUser || state.activeUser.role === 'superadmin' || (window.__DNC && window.__DNC.passEnabled === false)) return;
+const main = document.querySelector('main'); if (!main) return;
+const has = !!dnPRec(state.activeUser);
+const el = document.createElement('div'); el.id = 'dn-pass-card'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
+el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">App passcode</h3><p style="font-size:.76rem;opacity:.8;margin:.4rem 0 .7rem;">' + (has ? 'On. Opening the app asks for your passcode instead of your email and PIN.' : 'Set a 4-digit passcode to open DADA NOOR quickly with an on-screen keypad.') + '</p><div style="display:grid;grid-template-columns:' + (has ? '1fr 1fr 1fr' : '1fr') + ';gap:.4rem;">' + (has ? '<button class="dn-cm-chip" data-pc="change">Change</button><button class="dn-cm-chip" data-pc="remove">Remove</button><button class="dn-cm-chip" data-pc="lock">Lock now</button>' : '<button class="dn-cm-chip on" data-pc="set">Set passcode</button>') + '</div>';
+main.insertBefore(el, main.children[1] || null);
+try { dnSettingsAcc(); } catch (e) { }
+}
+document.addEventListener('click', function (e) {
+const b = e.target.closest && e.target.closest('[data-pc]'); if (!b || !state.activeUser) return;
+const a = b.dataset.pc, u = state.activeUser;
+if (a === 'set') dnPassSet(u);
+else if (a === 'lock') { dnUnlocked = false; dnLockCheck(); }
+else dnPassAsk(u, 'Enter current passcode', function () {
+if (a === 'remove') { try { localStorage.removeItem(dnPKey(u)); } catch (x) { } UI.toast('Passcode removed'); render(); }
+else dnPassSet(u);
+});
+});
+
+/* ---- location ---- */
+function dnKm(a, b, c, d) { const r = Math.PI / 180, dp = (c - a) * r, dl = (d - b) * r, x = Math.sin(dp / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dl / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
+function dnGeo(hi) {
+return new Promise(function (res) {
+if (!navigator.geolocation) return res({ err: 'unsupported' });
+navigator.geolocation.getCurrentPosition(function (p) { res({ p: p }); }, function (e) { res({ err: e.code === 1 ? 'denied' : e.code === 2 ? 'unavailable' : 'timeout' }); }, { enableHighAccuracy: !!hi, timeout: 20000, maximumAge: hi ? 0 : 600000 });
+});
+}
+async function dnPlace(lat, lng) {
+try {
+const c = new AbortController(), to = setTimeout(function () { c.abort(); }, 6000);
+const r = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lng + '&localityLanguage=en', { signal: c.signal });
+clearTimeout(to); if (!r.ok) return '';
+const j = await r.json(); return [j.city || j.locality, j.principalSubdivision, j.countryName].filter(Boolean).join(', ');
+} catch (e) { return ''; }
+}
+async function dnLocate(manual) {
+const S = state.settings; if (!S) return { err: 'nosettings' };
+const C = window.__DNC || {};
+const r = await dnGeo(!!manual); if (r.err) return r;
+const lat = r.p.coords.latitude, lng = r.p.coords.longitude, moved = dnKm(S.lat, S.lng, lat, lng), first = !S.locAuto;
+if (!manual && !first && moved < (Number(C.locMinKm) || 20)) return { ok: true, moved: false };
+S.lat = lat; S.lng = lng; S.locAuto = true; S.locAt = Date.now();
+let name = ''; if (C.geoName !== false && navigator.onLine) name = await dnPlace(lat, lng);
+S.locationName = name || ('My Location (' + lat.toFixed(2) + ', ' + lng.toFixed(2) + ')');
+if (first || moved > 300) S.method = pickMethod(lat, lng);
+await saveSettings(S);
+try { await dnNativeSync(true); } catch (e) { }
+try { pushStatus(); } catch (e) { }
+if (!document.querySelector('input:focus,textarea:focus,select:focus')) render();
+return { ok: true, moved: true, name: S.locationName, km: Math.round(moved) };
+}
+autoLocate = async function () {
+state.aladhanStatus = 'Detecting your location...';
+const r = await dnLocate(true);
+state.aladhanStatus = r.ok ? 'Location updated: ' + r.name : (r.err === 'denied' ? 'Location is blocked. Allow location for DADA NOOR in your phone settings.' : 'Could not get your location (' + r.err + ').');
+try { render(); } catch (e) { }
+};
+async function dnLocWatch() {
+const C = window.__DNC || {};
+if (C.autoLocate === false || !state.isAuthenticated || !state.settings || !state.settings.locAuto || document.visibilityState !== 'visible') return;
+try { if (navigator.permissions) { const p = await navigator.permissions.query({ name: 'geolocation' }); if (p.state !== 'granted') return; } } catch (e) { }
+dnLocate(false);
+}
+setInterval(dnLocWatch, 20 * 60000);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(dnLocWatch, 2500); });
+
+/* ---- permission set-up after sign-up ---- */
+async function dnPermState() {
+let loc = 'ask'; try { if (navigator.permissions) { const p = (await navigator.permissions.query({ name: 'geolocation' })).state; loc = p === 'prompt' ? 'ask' : p; } } catch (e) { }
+let nt = 'ask';
+try { if (DN_PA) { const s = await DN_PA.status(); nt = s.notifications ? 'granted' : 'denied'; } else if ('Notification' in window) nt = Notification.permission === 'default' ? 'ask' : Notification.permission; else nt = 'na'; } catch (e) { }
+return { loc: loc, nt: nt };
+}
+async function dnSetupShow() {
+document.getElementById('dn-setup')?.remove();
+const d = document.createElement('div'); d.id = 'dn-setup'; d.className = 'dn-modal'; d.style.zIndex = '100030'; document.body.appendChild(d);
+const paint = async function () {
+const s = await dnPermState();
+const row = function (t, v, h) { return '<div class="dn-cm-kv"><span>' + t + '</span><span style="color:' + (v === 'granted' ? '#1fb868' : '#FF1744') + '">' + (v === 'granted' ? 'On' : v === 'denied' ? 'Blocked' : 'Not yet') + '</span></div>' + (v === 'denied' ? '<div style="font-size:.68rem;opacity:.75;text-align:left;margin-bottom:.3rem">' + h + '</div>' : ''); };
+const bad = s.loc === 'denied' || s.nt === 'denied';
+d.innerHTML = '<div class="dn-modal-card" style="text-align:left"><div class="dn-ic" style="margin-left:auto;margin-right:auto">' + ico('pin', 28) + '</div><div class="dn-mt" style="text-align:center">Set up your prayer times</div><div class="dn-ms" style="text-align:center;font-size:.78rem">Allow location so prayer times, Sahur and Iftar match where you are, and notifications so reminders reach you.</div><div style="margin:.8rem 0">' +
+row('Location', s.loc, 'Open your phone settings for DADA NOOR and allow Location.') + row('Notifications', s.nt === 'na' ? 'granted' : s.nt, 'Open your phone settings for DADA NOOR and allow Notifications.') + '</div><div style="display:grid;gap:.4rem">' +
+'<button class="dn-b pri" data-su="go">Allow location and notifications</button>' + (bad ? '<button class="dn-b ghost" data-su="settings">Open settings</button>' : '') + '<button class="dn-b ghost" data-su="close">' + (s.loc === 'granted' && (s.nt === 'granted' || s.nt === 'na') ? 'Done' : 'Not now') + '</button></div></div>';
+};
+d.onclick = async function (e) {
+const b = e.target.closest('[data-su]'); if (!b) return; const a = b.dataset.su;
+if (a === 'close') { try { localStorage.setItem('dn_su' + state.activeUser.id, String(Date.now())); } catch (x) { } d.remove(); return; }
+if (a === 'settings') { if (DN_PA) { try { await DN_PA.openAppSettings(); } catch (x) { } } else UI.toast('Tap the lock icon beside the address, then Permissions'); return; }
+if (a === 'go') {
+b.disabled = true; b.textContent = 'Working...';
+const r = await dnLocate(true);
+try { if (DN_PA) await dnNativeAuto(true, true); else await setupDeviceAccess(); } catch (x) { }
+if (r && r.ok) UI.toast('Location set: ' + (r.name || ''));
+await paint();
+}
+};
+paint();
+}
+function dnSetupSoon() {
+if (dnSuDone || !state.isAuthenticated || !state.activeUser || state.activeUser.role === 'superadmin') return;
+dnSuDone = true;
+if ((window.__DNC || {}).askSetup === false) return;
+const uid = state.activeUser.id; let tries = 0;
+const attempt = async function () {
+if (!state.isAuthenticated || !state.activeUser || state.activeUser.id !== uid) return;
+if (document.querySelector('#dn-own,#dn-tour,#dn-terms,#dn-natm,#dn-lock,#dn-ring,#dn-gate,#dn-welcome,#dn-setup') && tries++ < 8) return setTimeout(attempt, 4000);
+const s = await dnPermState(), last = Number(localStorage.getItem('dn_su' + uid) || 0);
+const missing = s.loc !== 'granted' || (s.nt !== 'granted' && s.nt !== 'na');
+if (!missing) { if (!last) { try { localStorage.setItem('dn_su' + uid, String(Date.now())); } catch (e) { } } return; }
+if (!last || Date.now() - last > 3 * 864e5) dnSetupShow();
+};
+setTimeout(attempt, 9000);
+}
+const _dnRender21 = render;
+render = function () {
+_dnRender21();
+try { dnLockCheck(); } catch (e) { }
+try { dnPassCardMount(); } catch (e) { }
+try { dnSetupSoon(); } catch (e) { }
+};

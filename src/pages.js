@@ -1,3 +1,4 @@
+import { computePrayers } from './prayerEngine.js';
 import { ico, kaaba, KAABA_INNER } from './icons2.js';
 import { notifCfg } from './notify.js';
 
@@ -27,17 +28,35 @@ export function dnAgenda(settings, sch, now, t) {
   (sch.list || []).forEach(p => add(p.key === 'sunrise' ? t('sunrise') : t(p.key) + ' prayer', p.time, 'prayer'));
   const asr = (sch.list.find(x => x.key === 'asr') || {}).time;
   const dhuhr = (sch.list.find(x => x.key === 'dhuhr') || {}).time;
-  const off = (w.sahurTimeOffset || 45) * 60000;
+  const off = (w.sahurTimeOffset || (window.__DNC && window.__DNC.sahurMins) || 45) * 60000;
   if (w.duhaReminder !== false) add('Salatul Duha', sch.duha, 'task');
   if (w.tahajjudReminder) add('Tahajjud', sch.tahajjud, 'task');
   if (w.morningAdhkar && sch.fajr) { add('Morning Adhkar', new Date(sch.fajr.getTime() + 20 * 60000), 'task'); if (asr) add('Evening Adhkar', new Date(asr.getTime() + 20 * 60000), 'task'); }
   const dow = now.getDay();
-  let hd = 0;
-  try { hd = parseInt(new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric' }).format(now), 10) || 0; } catch {}
-  const fastToday = (w.mondayThursday && (dow === 1 || dow === 4)) || (w.ayyamulBidh && [13, 14, 15].includes(hd));
-  if (fastToday && sch.fajr) { add('Sahur (fasting day)', new Date(sch.fajr.getTime() - off), 'task'); add('Iftar', sch.maghrib, 'task'); }
-  const td = (dow + 1) % 7;
-  if (!fastToday && w.mondayThursday && (td === 1 || td === 4) && sch.fajr) add('Fasting tomorrow: prepare Sahur', new Date(sch.fajr.getTime() + 86400000 - off), 'note');
+const DC = (typeof window !== 'undefined' && window.__DNC) || {};
+const hjOff = ((settings && settings.hijriOffset) || 0) + (Number(DC.hijriAdjust) || 0);
+const hj = (dt) => { const o = {}; try { new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric' }).formatToParts(new Date(dt.getTime() + hjOff * 86400000)).forEach((x) => { o[x.type] = parseInt(x.value, 10); }); } catch {} return o; };
+const fastDay = (dt) => {
+const h = hj(dt), wd = dt.getDay();
+if ((h.month === 10 && h.day === 1) || (h.month === 12 && h.day >= 10 && h.day <= 13)) return false;
+if (DC.ramadanMode === 'on') return true;
+if (DC.ramadanMode !== 'off' && h.month === 9) return true;
+if (w.mondayThursday && (wd === 1 || wd === 4)) return true;
+if (w.ayyamulBidh && [13, 14, 15].includes(h.day)) return true;
+if (w.arafah && ((h.month === 12 && h.day === 9) || (h.month === 1 && (h.day === 9 || h.day === 10)))) return true;
+return false;
+};
+const tfmt = (d0) => d0.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+const sahurName = (fj) => 'Sahur (ends at Fajr ' + tfmt(fj) + ')';
+if (fastDay(now) && sch.fajr) { add(sahurName(sch.fajr), new Date(sch.fajr.getTime() - off), 'task'); add('Iftar', sch.maghrib, 'task'); }
+try {
+const tm = new Date(now.getTime() + 86400000);
+if (settings && settings.lat != null && fastDay(tm)) {
+const ts = computePrayers(settings.lat, settings.lng, tm, settings.method, settings.asrMethod, settings.adjustments);
+const at = new Date(ts.fajr.getTime() - off);
+if (at.getTime() - now.getTime() < 20 * 3600000) add(sahurName(ts.fajr), at, 'task');
+}
+} catch {}
   if (w.kahfFriday && dow === 5 && dhuhr) add('Jumuah: Al-Kahf and Salawat', new Date(dhuhr.getTime() - 3600000), 'task');
   items.sort((a, b) => a.time - b.time);
   return items;
