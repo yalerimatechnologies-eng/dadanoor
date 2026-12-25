@@ -3793,7 +3793,7 @@ function dnLockShow(u) {
 const C = window.__DNC || {}, max = Number(C.passMaxTries) || 5, secs = Number(C.passLockSecs) || 30;
 const nm = String(u.name || '').trim().split(' ')[0]; let armed = false;
 return dnKeypad({
-id: 'dn-lock', title: 'Welcome back' + (nm ? ', ' + nm : ''), sub: 'Enter your passcode', len: 4, extra: 'Forgot passcode? Sign in again',
+id: 'dn-lock', title: 'Welcome back' + (nm ? ', ' + nm : ''), sub: 'Enter your passcode', len: (dnPRec(u) || {}).n || 4, extra: 'Forgot passcode? Sign in again',
 onExtra: function (b) {
 if (!armed) { armed = true; b.textContent = 'Tap again to sign out'; setTimeout(function () { armed = false; b.textContent = 'Forgot passcode? Sign in again'; }, 4000); }
 else dnPassSignOut();
@@ -3824,18 +3824,19 @@ if (state.isAuthenticated && state.activeUser && dnPRec(state.activeUser) && awa
 });
 
 function dnPassAsk(u, title, ok) {
-dnKeypad({ id: 'dn-kp', title: title, sub: '', len: 4, cancel: true, z: 300001, onDone: async function (c) { if (await dnPVerify(u, c)) { setTimeout(ok, 0); return { ok: true }; } return { ok: false, msg: 'Wrong passcode.' }; } });
+dnKeypad({ id: 'dn-kp', title: title, sub: '', len: (dnPRec(u) || {}).n || 4, cancel: true, z: 300001, onDone: async function (c) { if (await dnPVerify(u, c)) { setTimeout(ok, 0); return { ok: true }; } return { ok: false, msg: 'Wrong passcode.' }; } });
 }
-function dnPassSet(u) {
+function dnPassSet(u, n) { /* dn-v22-pass6 */
+n = n === 6 ? 6 : 4;
 let first = '';
 dnKeypad({
-id: 'dn-kp', title: 'Create passcode', sub: 'Choose 4 digits', len: 4, cancel: true, z: 300001,
+id: 'dn-kp', title: 'Create passcode', sub: 'Choose ' + n + ' digits', len: n, cancel: true, z: 300001,
 onDone: async function (c, api) {
-if (!first) { first = c; api.title('Confirm passcode'); api.sub('Enter the same 4 digits'); return { keep: true }; }
+if (!first) { first = c; api.title('Confirm passcode'); api.sub('Enter the same ' + n + ' digits'); return { keep: true }; }
 if (c !== first) { first = ''; api.title('Create passcode'); return { ok: false, msg: 'They did not match. Start again.' }; }
 const a = new Uint8Array(8); crypto.getRandomValues(a);
 const salt = Array.from(a).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
-dnW(dnPKey(u), { h: await dnSha('pc1|' + salt + '|' + c), s: salt });
+dnW(dnPKey(u), { h: await dnSha('pc1|' + salt + '|' + c), s: salt, n: n });
 dnW('dn_pass_f', { n: 0, until: 0 }); dnUnlocked = true;
 return { ok: true };
 },
@@ -3848,18 +3849,19 @@ if (!state.isAuthenticated || state.dashTab !== 'settings' || !state.activeUser 
 const main = document.querySelector('main'); if (!main) return;
 const has = !!dnPRec(state.activeUser);
 const el = document.createElement('div'); el.id = 'dn-pass-card'; el.className = 'noor-glass-card'; el.style.marginBottom = '1.1rem';
-el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">App passcode</h3><p style="font-size:.76rem;opacity:.8;margin:.4rem 0 .7rem;">' + (has ? 'On. Opening the app asks for your passcode instead of your email and PIN.' : 'Set a 4-digit passcode to open DADA NOOR quickly with an on-screen keypad.') + '</p><div style="display:grid;grid-template-columns:' + (has ? '1fr 1fr 1fr' : '1fr') + ';gap:.4rem;">' + (has ? '<button class="dn-cm-chip" data-pc="change">Change</button><button class="dn-cm-chip" data-pc="remove">Remove</button><button class="dn-cm-chip" data-pc="lock">Lock now</button>' : '<button class="dn-cm-chip on" data-pc="set">Set passcode</button>') + '</div>';
+el.innerHTML = '<h3 style="font-size:1rem;font-weight:900;">App passcode</h3><p style="font-size:.76rem;opacity:.8;margin:.4rem 0 .7rem;">' + (has ? 'On. Opening the app asks for your passcode instead of your email and PIN.' : 'Set a 4 or 6 digit passcode to open DADA NOOR quickly with an on-screen keypad.') + '</p><div style="display:grid;grid-template-columns:' + '1fr 1fr' + ';gap:.4rem;">' + (has ? '<button class="dn-cm-chip" data-pc="set4">New 4-digit</button><button class="dn-cm-chip" data-pc="set6">New 6-digit</button><button class="dn-cm-chip" data-pc="remove">Remove</button><button class="dn-cm-chip" data-pc="lock">Lock now</button>' : '<button class="dn-cm-chip on" data-pc="set4">Set 4 digits</button><button class="dn-cm-chip on" data-pc="set6">Set 6 digits</button>') + '</div>';
 main.insertBefore(el, main.children[1] || null);
 try { dnSettingsAcc(); } catch (e) { }
 }
 document.addEventListener('click', function (e) {
 const b = e.target.closest && e.target.closest('[data-pc]'); if (!b || !state.activeUser) return;
 const a = b.dataset.pc, u = state.activeUser;
-if (a === 'set') dnPassSet(u);
+const n = a === 'set6' ? 6 : 4;
+if ((a === 'set4' || a === 'set6') && !dnPRec(u)) dnPassSet(u, n);
 else if (a === 'lock') { dnUnlocked = false; dnLockCheck(); }
 else dnPassAsk(u, 'Enter current passcode', function () {
 if (a === 'remove') { try { localStorage.removeItem(dnPKey(u)); } catch (x) { } UI.toast('Passcode removed'); render(); }
-else dnPassSet(u);
+else dnPassSet(u, n);
 });
 });
 
