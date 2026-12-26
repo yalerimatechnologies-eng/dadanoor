@@ -1,12 +1,17 @@
 const f = (k, l, t, d, x) => Object.assign({ k: k, l: l, t: t, d: d }, x || {});
 export const PASSLOC = [
-{ id: 'dnfeatures', title: 'Quran, Qibla, Hisnul Muslim and Fingerprint', icon: 'shield', sub: 'Switch features on or off, put one under maintenance, and set reader defaults.', fields: [
+{ id: 'fingerprint', title: 'Fingerprint Security', icon: 'shield', sub: 'Strict fingerprint unlock in the Android app. Strong sensors only, and a new fingerprint on the phone switches it off.', fields: [
+{ k: 'bioEnabled', l: 'Allow fingerprint unlock', t: 'toggle', d: true, g: 'Fingerprint' },
+{ k: 'bioMaint', l: 'Fingerprint under maintenance (passcode only)', t: 'toggle', d: false, g: 'Fingerprint' },
+{ k: 'bioTries', l: 'Failed scans before passcode is required', t: 'number', d: 3, g: 'Strictness', mn: 1, mx: 5 },
+{ k: 'bioPassHours', l: 'Require the passcode again after (hours)', t: 'number', d: 24, g: 'Strictness', mn: 1, mx: 168 }
+] },
+{ id: 'dnfeatures', title: 'Quran, Qibla and Hisnul Muslim', icon: 'shield', sub: 'Switch features on or off, put one under maintenance, and set reader defaults.', fields: [
 { k: 'quranMaint', l: 'Quran under maintenance', t: 'toggle', d: false, g: 'Maintenance' },
 { k: 'qiblaMaint', l: 'Qibla under maintenance', t: 'toggle', d: false, g: 'Maintenance' },
 { k: 'hisnulMaint', l: 'Hisnul Muslim under maintenance', t: 'toggle', d: false, g: 'Maintenance' },
 { k: 'featureMaintMsg', l: 'Maintenance message', t: 'text', d: '', g: 'Maintenance', ph: 'This section is being improved. Please check back soon.' },
 { k: 'hisnulEnabled', l: 'Show Hisnul Muslim', t: 'toggle', d: true, g: 'Features' },
-{ k: 'bioEnabled', l: 'Allow fingerprint unlock', t: 'toggle', d: true, g: 'Features' },
 { k: 'qiblaAuto', l: 'Automatic true north correction', t: 'toggle', d: true, g: 'Features' },
 { k: 'quranLayout', l: 'Default page layout', t: 'select', d: 'center', g: 'Quran defaults', o: [['center', 'Centred'], ['verse', 'Verse by verse'], ['justify', 'Full width']] },
 { k: 'quranTheme', l: 'Default background', t: 'select', d: 'dark', g: 'Quran defaults', o: [['dark', 'Black'], ['dim', 'Slate'], ['light', 'Light']] }

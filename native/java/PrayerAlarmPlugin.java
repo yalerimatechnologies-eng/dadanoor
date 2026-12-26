@@ -123,25 +123,61 @@ public class PrayerAlarmPlugin extends Plugin {
   @PluginMethod
   public void bioStatus(PluginCall call) {
     android.hardware.biometrics.BiometricManager m = (android.hardware.biometrics.BiometricManager) getContext().getSystemService(Context.BIOMETRIC_SERVICE);
+    boolean ok = false;
+    if (m != null) {
+      if (Build.VERSION.SDK_INT >= 30) ok = m.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+      else ok = m.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+    }
     JSObject r = new JSObject();
-    r.put("available", m != null && m.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS);
+    r.put("available", ok);
     call.resolve(r);
+  }
+
+  private javax.crypto.Cipher bioCipher(String alias, boolean enroll) throws Exception {
+    java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+    ks.load(null);
+    if (enroll) {
+      javax.crypto.KeyGenerator g = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore");
+      g.init(new android.security.keystore.KeyGenParameterSpec.Builder(alias, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT)
+        .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setUserAuthenticationRequired(true)
+        .setInvalidatedByBiometricEnrollment(true)
+        .build());
+      g.generateKey();
+    }
+    javax.crypto.SecretKey k = (javax.crypto.SecretKey) ks.getKey(alias, null);
+    if (k == null) throw new IllegalStateException("not set up");
+    javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+    c.init(javax.crypto.Cipher.ENCRYPT_MODE, k);
+    return c;
   }
 
   @PluginMethod
   public void bioAuth(final PluginCall call) {
+    final String alias = "dn_bio_" + call.getString("id", "user");
+    final boolean enroll = Boolean.TRUE.equals(call.getBoolean("enroll", false));
+    final int max = call.getInt("tries", 3);
     getActivity().runOnUiThread(() -> {
       try {
+        final javax.crypto.Cipher cipher = bioCipher(alias, enroll);
+        final android.os.CancellationSignal stop = new android.os.CancellationSignal();
+        final int[] bad = { 0 };
         java.util.concurrent.Executor ex = ContextCompat.getMainExecutor(getContext());
-        new android.hardware.biometrics.BiometricPrompt.Builder(getContext())
+        android.hardware.biometrics.BiometricPrompt.Builder b = new android.hardware.biometrics.BiometricPrompt.Builder(getContext())
           .setTitle("Unlock DADA NOOR")
-          .setNegativeButton("Use passcode", ex, (d, w) -> call.reject("cancelled"))
-          .build()
-          .authenticate(new android.os.CancellationSignal(), ex, new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-            @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) { call.resolve(); }
-            @Override public void onAuthenticationError(int code, CharSequence msg) { call.reject(String.valueOf(msg)); }
-          });
-      } catch (Exception e) { call.reject("fingerprint unavailable"); }
+          .setNegativeButton("Use passcode", ex, (d, w) -> call.reject("cancelled"));
+        if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        b.build().authenticate(new android.hardware.biometrics.BiometricPrompt.CryptoObject(cipher), stop, ex, new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+          @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+            try { result.getCryptoObject().getCipher().doFinal(new byte[] { 1 }); call.resolve(); }
+            catch (Exception e) { call.reject("not verified"); }
+          }
+          @Override public void onAuthenticationFailed() { if (++bad[0] >= max) stop.cancel(); }
+          @Override public void onAuthenticationError(int code, CharSequence msg) { call.reject(String.valueOf(msg)); }
+        });
+      } catch (android.security.keystore.KeyPermanentlyInvalidatedException e) { call.reject("CHANGED"); }
+      catch (Exception e) { call.reject("fingerprint unavailable"); }
     });
   }
 

@@ -4160,28 +4160,40 @@ document.head.appendChild(s);
     return page0(tab, sch);
   };
   const bioKey = function (u) { return 'dn_bio_' + String((u && u.email) || '').toLowerCase(); };
-  const bioOn = function (u) { return cfg().bioEnabled !== false && u && !!dnPRec(u) && dnJ(bioKey(u), false) === true; };
-  let bioOk = false;
-  if (DN_PA) DN_PA.bioStatus().then(function (r) { bioOk = !!r.available; render(); }).catch(function () { });
+  const bioId = function (u) { return String((u && u.email) || '').toLowerCase(); };
+  const allowed = function () { return cfg().bioEnabled !== false && !cfg().bioMaint; };
+  const fresh = function (u) { return Date.now() - Number(dnJ('dn_pass_at_' + bioId(u), 0)) < (Number(cfg().bioPassHours) || 24) * 3600000; };
+  const bioOn = function (u) { return allowed() && u && !!dnPRec(u) && dnJ(bioKey(u), false) === true && fresh(u); };
+  const verify0 = dnPVerify;
+  dnPVerify = async function (u, code) { const ok = await verify0(u, code); if (ok) dnW('dn_pass_at_' + bioId(u), Date.now()); return ok; };
+  const ask = function (u, enroll) { return DN_PA.bioAuth({ id: bioId(u), enroll: enroll, tries: Number(cfg().bioTries) || 3 }); };
+  const failed = function (u, x) { if (String(x && x.message).indexOf('CHANGED') >= 0) { dnW(bioKey(u), false); UI.toast('Fingerprints changed on this phone. Turn fingerprint unlock on again in Settings.'); render(); } };
+  let bioOk = false, bioWhy = DN_PA ? 'Update the app to use fingerprint.' : 'Fingerprint works in the installed Android app.';
+  if (DN_PA) DN_PA.bioStatus().then(function (r) { bioOk = !!r.available; bioWhy = bioOk ? '' : 'No strong fingerprint found. Add one in your phone settings.'; render(); }).catch(function () { });
   function settingsCard() {
     const u = state.activeUser, col = document.querySelector('main > div');
-    if (!bioOk || cfg().bioEnabled === false || state.dashTab !== 'settings' || !u || !col || document.getElementById('dn-bio')) return;
+    if (state.dashTab !== 'settings' || !u || !col || document.getElementById('dn-bio')) return;
+    const on = dnJ(bioKey(u), false) === true;
+    const why = !allowed() ? 'Fingerprint is switched off by the administrator for now.' : !bioOk ? bioWhy : !dnPRec(u) ? 'Set a passcode first, then turn this on.' : '';
     const el = document.createElement('div'); el.id = 'dn-bio'; el.className = 'noor-glass-card';
-    el.innerHTML = '<div style="font-weight:900">Fingerprint unlock</div><p style="font-size:.74rem;margin:.3rem 0 .6rem">' + (dnPRec(u) ? 'Any fingerprint saved on this phone can unlock the app. Your passcode still works.' : 'Set a passcode first, then turn this on.') + '</p>' +
-      (dnPRec(u) ? '<button id="dn-bio-t" style="width:100%;padding:.75rem;border:0;border-radius:.85rem;background:var(--red);color:#fff;font-weight:800">' + (dnJ(bioKey(u), false) ? 'Turn off' : 'Turn on') + '</button>' : '');
+    el.innerHTML = '<div style="font-weight:900">Fingerprint unlock: ' + (on && !why ? 'On' : 'Off') + '</div><p style="font-size:.74rem;margin:.3rem 0 .6rem">' + (why || 'Strict mode: strong sensor only, passcode needed again after ' + (Number(cfg().bioPassHours) || 24) + ' hours, and adding a new fingerprint switches this off.') + '</p>' +
+      (why ? '' : '<button id="dn-bio-t" style="width:100%;padding:.75rem;border:0;border-radius:.85rem;background:var(--red);color:#fff;font-weight:800">' + (on ? 'Turn off' : 'Turn on') + '</button>');
     col.insertAdjacentElement('afterbegin', el);
   }
-  document.addEventListener('click', async function (e) {
+  document.addEventListener('click', function (e) {
     if (!(e.target.closest && e.target.closest('#dn-bio-t'))) return;
-    const u = state.activeUser, on = dnJ(bioKey(u), false);
-    try { if (!on) await DN_PA.bioAuth(); dnW(bioKey(u), !on); render(); } catch (x) { UI.toast('Fingerprint not confirmed'); }
+    const u = state.activeUser;
+    if (dnJ(bioKey(u), false) === true) { dnW(bioKey(u), false); render(); return; }
+    dnPassAsk(u, 'Enter your passcode', async function () {
+      try { await ask(u, true); dnW(bioKey(u), true); render(); UI.toast('Fingerprint unlock is on'); } catch (x) { UI.toast('Fingerprint not confirmed'); }
+    });
   });
   async function unlock(pad) {
     const login = pad.id === 'dn-login-pass';
     let u = state.activeUser;
     if (login) { const last = localStorage.getItem('dn_pass_last') || ''; u = (state.profiles || []).find(function (x) { return String(x.email || '').toLowerCase() === last; }); }
     if (!bioOk || !bioOn(u)) return;
-    try { await DN_PA.bioAuth(); } catch (x) { return; }
+    try { await ask(u, false); } catch (x) { failed(u, x); return; }
     if (!pad.isConnected) return;
     dnHold(false); dnUnlocked = true;
     if (login) { pad.remove(); dnLockSeen = true; dnRestoring = false; dnAway = 0; state.activeUser = u; state.isAuthenticated = true; state.dashTab = 'home'; render(); }
@@ -4215,3 +4227,5 @@ document.head.appendChild(s);
     } catch (e) { }
   };
 })();
+
+/* dn-v26b: strict fingerprint */
