@@ -110,6 +110,63 @@ public class PrayerAlarmPlugin extends Plugin {
     call.resolve();
   }
 
+  private android.hardware.SensorEventListener compass;
+  private boolean compassWanted = false;
+
+  private boolean startCompass() {
+    stopCompass();
+    android.hardware.SensorManager sm = (android.hardware.SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+    android.hardware.Sensor rot = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR);
+    android.hardware.Sensor mag = sm.getDefaultSensor(android.hardware.Sensor.TYPE_MAGNETIC_FIELD);
+    if (rot == null || mag == null) return false;
+    compass = new android.hardware.SensorEventListener() {
+      int level = 3;
+      long last = 0;
+      final float[] m = new float[9], o = new float[3];
+      @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+        if (e.sensor.getType() == android.hardware.Sensor.TYPE_MAGNETIC_FIELD) { level = e.accuracy; return; }
+        long now = System.currentTimeMillis();
+        if (now - last < 60) return;
+        last = now;
+        android.hardware.SensorManager.getRotationMatrixFromVector(m, e.values);
+        android.hardware.SensorManager.getOrientation(m, o);
+        JSObject r = new JSObject();
+        r.put("heading", (Math.toDegrees(o[0]) + 360) % 360);
+        r.put("level", level);
+        r.put("accuracy", e.values.length > 4 && e.values[4] >= 0 ? Math.toDegrees(e.values[4]) : -1.0);
+        r.put("tilt", Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, m[8])))));
+        notifyListeners("heading", r);
+      }
+      @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) {
+        if (s.getType() == android.hardware.Sensor.TYPE_MAGNETIC_FIELD) level = a;
+      }
+    };
+    sm.registerListener(compass, rot, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+    sm.registerListener(compass, mag, android.hardware.SensorManager.SENSOR_DELAY_UI);
+    return true;
+  }
+
+  private void stopCompass() {
+    if (compass == null) return;
+    ((android.hardware.SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE)).unregisterListener(compass);
+    compass = null;
+  }
+
+  @PluginMethod
+  public void headingStart(PluginCall call) {
+    compassWanted = startCompass();
+    if (compassWanted) call.resolve(); else call.reject("no compass sensor");
+  }
+
+  @PluginMethod
+  public void headingStop(PluginCall call) { compassWanted = false; stopCompass(); call.resolve(); }
+
+  @Override
+  protected void handleOnPause() { super.handleOnPause(); stopCompass(); }
+
+  @Override
+  protected void handleOnResume() { super.handleOnResume(); if (compassWanted) startCompass(); }
+
   @PluginMethod
   public void declination(PluginCall call) {
     Double lat = call.getDouble("lat"), lng = call.getDouble("lng");

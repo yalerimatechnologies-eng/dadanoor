@@ -55,6 +55,11 @@ export function setDecl(d) {
   const el = document.getElementById('cp-decl'); if (el) el.textContent = declText();
 }
 const declText = () => decl == null ? 'True north correction is not automatic here. Use the calibration offset below.' : 'True north correction applied automatically: ' + fmtOff(decl);
+export function nativeFeed(d) {
+  try { if (!localStorage.getItem('dn_cp_nat')) { localStorage.setItem('dn_cp_nat', '1'); localStorage.removeItem(OFFK); } } catch (e) {}
+  S.nat = d; if (S.manual || !d || typeof d.heading !== 'number') return;
+  S.got = true; feed(d.heading);
+}
 export function renderCompass(c) {
   const s = c.state.settings, b = qiblaBearing(s.lat, s.lng), d = Math.round(dist(s.lat, s.lng));
   S.bearing = b;
@@ -129,10 +134,11 @@ function paint() {
     const hdEl = document.getElementById('cp-heading'); if (hdEl) hdEl.textContent = Math.round(S.cur) + '\u00b0 ' + DIRS[Math.round(S.cur / 22.5) % 16];
     const a = Math.abs(ang);
     const face = hiOn ? a < 4 : a < 2;
-    const tilted = Math.abs(S.tx) > 10 || Math.abs(S.ty) > 10;
+    const tilted = S.nat ? S.nat.tilt > 25 : Math.abs(S.tx) > 10 || Math.abs(S.ty) > 10;
+    const weak = S.nat && (S.nat.level < 2 || S.nat.accuracy > 20);
     const st = document.getElementById('cp-status'), ring = document.getElementById('cp-ring');
     if (ring) ring.setAttribute('stroke', face ? '#1fb868' : '#D4AF37');
-    if (st) st.textContent = tilted ? 'Hold the phone flat for an accurate reading.' : face ? 'You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
+    if (st) st.textContent = weak ? 'Low sensor accuracy. Move the phone in a figure 8, away from metal and magnets.' : tilted ? 'Hold the phone flat for an accurate reading.' : face ? 'You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
     if (face && !hiOn) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {} }
     hiOn = face;
   }
@@ -155,7 +161,7 @@ function onOri(e) {
   const now = performance.now(); if (now - lastEv < 33) return; lastEv = now;
   if (e.type === 'deviceorientationabsolute') absSeen = true;
   if (e.beta != null) { S.tx = Math.max(-40, Math.min(40, e.beta)) * 0.4; S.ty = Math.max(-40, Math.min(40, e.gamma || 0)) * 0.4; }
-  if (S.manual) return;
+  if (S.manual || S.nat) return;
   let h = null;
   if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) h = e.webkitCompassHeading;
   else if (e.alpha != null && (e.type === 'deviceorientationabsolute' || (e.absolute && !absSeen))) h = heading(e.alpha, e.beta || 0, e.gamma || 0);

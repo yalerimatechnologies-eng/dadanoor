@@ -23,8 +23,8 @@ const CSS = '.mf-page[data-lay=center] .mf-text{text-align:center;text-align-las
   '.mf-v{border-radius:6px;cursor:pointer}.mf-v.on{background:var(--hl)}' +
   '.mf-ay{padding:.7rem 0;border-bottom:1px solid var(--line)}.mf-ay .mf-text{text-align:right;text-align-last:right}' +
   '.mf-tl{font-size:var(--tfs);line-height:1.65;opacity:.85;margin-top:.35rem}' +
-  '.mf-e{display:inline-flex;align-items:center;justify-content:center;min-width:1.9em;height:1.9em;margin:0 .3em;border:1px solid var(--m);border-radius:50%;color:var(--m);font:700 .52em/1 system-ui,sans-serif;vertical-align:middle}' +
-  '.mf-bn{text-align:center;margin:1rem 0 .6rem;padding-bottom:.6rem;border-bottom:2px solid var(--m)}' +
+  '.mf-e{font-family:\'Amiri Quran\';color:var(--m);margin:0 .12em;white-space:nowrap}' +
+  '.mf-bn{text-align:center;margin:1rem 0 .7rem;padding:.5rem;border:3px double var(--m);border-radius:2rem}' +
   '.mf-bs{direction:rtl;text-align:center;color:var(--m);margin:.4rem 0 .8rem;font-family:var(--qf);font-size:var(--fs);line-height:var(--lh)}' +
   '.mf-pn{text-align:center;margin-top:1rem;font-size:.75rem;font-weight:800;color:var(--m)}' +
   '.mf-row{display:block;font-size:.76rem;font-weight:800;margin:.8rem 0 .2rem}.mf-row input{width:100%;accent-color:var(--red)}';
@@ -44,6 +44,7 @@ function boot() {
   if (!document.getElementById('mf-fonts')) { const l = document.createElement('link'); l.id = 'mf-fonts'; l.rel = 'stylesheet'; l.href = './public/fonts/quran-fonts.css'; document.head.appendChild(l); }
 }
 boot();
+try { if (!localStorage.getItem('dn_font_v3')) { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(o, { font: 'amiri', marks: true, fs: Math.max(o.fs || 0, 30), lh: 2.4 }); localStorage.setItem(KEY, JSON.stringify(o)); localStorage.setItem('dn_font_v3', '1'); } } catch (e) {}
 
 function load(rr) {
   if (M.data || M.loading || M.err) return;
@@ -100,7 +101,14 @@ function settingsUI(pr) {
     '<div class="mf-row">Background</div><div style="' + three + '">' + Object.keys(THEMES).map(k => btn('data-mf-theme="' + k + '"', THEMES[k].n, (pr.theme || 'dark') === k)).join('') + '</div>' +
     '<div class="mf-row">Text size for the whole app</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem;">' + [[0.92, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Extra']].map(x => btn('data-mf-app="' + x[0] + '"', x[1], scale === x[0])).join('') + '</div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.8rem;">' + btn('data-mf-font', 'Font: ' + FONTS[pr.font || 'sch'][1]) + btn('data-mf-marks', 'Pause signs: ' + (pr.marks ? 'On' : 'Off'), pr.marks) + '</div>' +
-    '<div class="mf-row">Reciter</div><select id="mf-reciter" style="width:100%;padding:.65rem;border-radius:.8rem;background:#111;color:#fff;border:1px solid rgba(192,192,192,0.4);">' + RECS.map(([id, n]) => '<option value="' + id + '"' + (pr.reciter === id ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>';
+    '</div>';
+}
+function player(pr) {
+  const playing = M.audio && !M.audio.paused;
+  return '<div class="noor-glass-card"><div style="font-weight:900;font-size:.9rem;margin-bottom:.4rem">' + ico('volume', 16) + ' Listen to the recitation</div>' +
+    '<select id="mf-reciter" style="width:100%;padding:.65rem;border-radius:.8rem;background:#111;color:#fff;border:1px solid rgba(192,192,192,0.4)">' + RECS.map(([id, n]) => '<option value="' + id + '"' + (pr.reciter === id ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
+    '<div style="display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:.4rem;margin-top:.5rem">' + btn('data-mf-step="-1"', ico('chevL', 14)) + btn('data-mf-pp', playing ? 'Pause' : ico('play', 14) + ' Play', true) + btn('data-mf-step="1"', ico('chevR', 14)) + btn('id="mf-stop"', ico('stop', 14)) + '</div>' +
+    '<div id="mf-status" style="font-size:.72rem;color:var(--silver);margin-top:.5rem">' + esc(M.status || 'Press Play to hear this page. Needs internet unless saved offline.') + '</div></div>';
 }
 function renderPage(pr) {
   const d = M.data, pg = Math.min(604, Math.max(1, pr.page)), ay = d.p[pg - 1], t = THEMES[pr.theme] || THEMES.dark, juz = d.j[pg - 1];
@@ -112,10 +120,10 @@ function renderPage(pr) {
     if (n === 1) {
       flush();
       const x = d.sn[s - 1];
-      html += '<div class="mf-bn"><div style="font-family:var(--qf);font-size:1.7rem;line-height:1.7;">' + esc(x[1]) + '</div><div style="font-size:.7rem;opacity:.75;">' + esc(x[2]) + ' - ' + esc(x[3]) + ' - ' + x[5] + ' ayahs</div></div>';
+      html += '<div class="mf-bn"><div style="font-family:var(--qf);font-size:1.7rem;line-height:2.4;padding-bottom:.2rem;">' + esc(x[1]) + '</div><div style="font-size:.7rem;opacity:.75;">' + esc(x[2]) + ' - ' + esc(x[3]) + ' - ' + x[5] + ' ayahs</div></div>';
       if (s !== 1 && s !== 9) html += '<div class="mf-bs">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
     }
-    const v = '<span class="mf-v' + (M.sel === g ? ' on' : '') + '" data-mf-v="' + g + '">' + esc(cleanTxt(a[3], pr.marks)) + '\u00a0<span class="mf-e">' + AR(n) + '</span></span> ';
+    const v = '<span class="mf-v' + (M.sel === g ? ' on' : '') + '" data-mf-v="' + g + '">' + esc(cleanTxt(a[3], pr.marks)) + '\u00a0<span class="mf-e">' + '\u06DD' + AR(n) + '</span></span> ';
     if (pr.tr) html += '<div class="mf-ay"><div class="mf-text">' + v + '</div><div class="mf-tl">' + (M.tr ? esc(trText(s, n)) : 'Loading...') + '</div></div>';
     else buf += v;
   });
@@ -136,7 +144,7 @@ function renderPage(pr) {
     '<button data-mf-nav="-1" style="' + B + '"' + (pg <= 1 ? ' disabled' : '') + '>' + ico('chevL', 15) + ' Previous</button>' +
     '<button data-mf-nav="1" style="' + B + '"' + (pg >= 604 ? ' disabled' : '') + '>Next ' + ico('chevR', 15) + '</button></div>' +
     '<div style="display:grid;grid-template-columns:1fr auto;gap:.5rem;margin-top:.6rem;"><input id="mf-jump" type="number" min="1" max="604" inputmode="numeric" placeholder="Go to page (1-604)" style="padding:.65rem .8rem;border-radius:.8rem;background:rgba(255,255,255,0.08);border:1px solid rgba(192,192,192,0.35);color:#fff;"><button id="mf-jump-go" style="' + R + '">Go</button></div></div>';
-  return col(bar + (M.set ? settingsUI(pr) : '') + page + sel + nav);
+  return col(bar + (M.set ? settingsUI(pr) : '') + player(pr) + page + sel + nav);
 }
 
 function goPage(p) {
@@ -147,22 +155,24 @@ function goPage(p) {
   if (M.rr) M.rr();
   window.scrollTo(0, 0);
 }
-function stopA() { if (M.audio) { try { M.audio.onended = null; M.audio.onerror = null; M.audio.pause(); } catch {} M.audio = null; } M.playing = null; }
-function status(m) { const e = document.getElementById('mf-status'); if (e) e.textContent = m; }
-function playG(g) {
+function stopA() { if (M.audio) { try { M.audio.onended = null; M.audio.onerror = null; M.audio.onplaying = null; M.audio.onpause = null; M.audio.pause(); } catch (e) {} M.audio = null; } M.playing = null; }
+function status(m) { M.status = m; const e = document.getElementById('mf-status'); if (e) e.textContent = m; }
+function playG(g, high) {
   stopA();
   const pos = M.gmap && M.gmap[g]; if (!pos) return;
-  const pr = pref();
+  const pr = pref(), v = M.data.p[pos[0] - 1][pos[1]], name = v[0] + ':' + v[1];
   M.sel = g; M.playing = g;
   if (pos[0] !== pr.page) { setPref({ page: pos[0] }); syncLast(M.data.p[pos[0] - 1][0][0]); }
-  const a = new Audio();
-  const _u = 'https://cdn.islamic.network/quran/audio/64/' + pr.reciter + '/' + g + '.mp3';
-  M.audio = a;
+  const a = new Audio(), url = 'https://cdn.islamic.network/quran/audio/' + (high ? 128 : 64) + '/' + pr.reciter + '/' + g + '.mp3';
+  M.audio = a; M.status = 'Loading ' + name + '...';
+  const label = (t) => { const b = document.querySelector('[data-mf-pp]'); if (b) b.textContent = t; };
+  a.onplaying = () => { status('Playing ' + name); label('Pause'); };
+  a.onpause = () => label('Play');
   a.onended = () => { if (g < 6236) playG(g + 1); else stopA(); };
-  a.onerror = () => { stopA(); status('Recitation could not load. Check your internet connection.'); };
-  srcFor(_u).then(function (u) { if (M.audio === a) { a.src = u; a.play().catch(function () {}); } });
+  a.onerror = () => { if (!high) { playG(g, true); return; } stopA(); status('This recitation could not load. Check your internet or choose another reciter.'); };
+  srcFor(url).then((u) => { if (M.audio === a) { a.src = u; a.play().catch(() => status('Tap Play again to start the sound.')); } });
   if (M.rr) M.rr();
-  setTimeout(() => { const el = document.querySelector('.mf-v.on'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 80);
+  setTimeout(() => { const el = document.querySelector('.mf-v.on'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 80);
 }
 
 document.addEventListener('click', (e) => {
@@ -182,10 +192,13 @@ document.addEventListener('click', (e) => {
   if (q('[data-mf-marks]')) { setPref({ marks: !pref().marks }); M.rr(); return; }
   if (q('[data-mf-tr]')) { setPref({ tr: !pref().tr }); M.rr(); return; }
   const v = q('[data-mf-v]'); if (v) { const g = parseInt(v.dataset.mfV, 10); M.sel = M.sel === g ? null : g; M.rr(); return; }
+  const first = () => M.data.p[pref().page - 1][0][2];
+  if (q('[data-mf-pp]')) { if (M.audio) { if (M.audio.paused) M.audio.play().catch(() => {}); else M.audio.pause(); } else playG(M.sel != null ? M.sel : first()); return; }
+  const st = q('[data-mf-step]'); if (st) { playG(Math.max(1, Math.min(6236, (M.playing || M.sel || first()) + Number(st.dataset.mfStep)))); return; }
   if (q('#mf-play') && M.sel != null) { playG(M.sel); return; }
-  if (q('#mf-stop')) { stopA(); M.rr(); return; }
+  if (q('#mf-stop')) { stopA(); M.status = ''; M.rr(); return; }
 });
-document.addEventListener('change', (e) => { if (e.target && e.target.id === 'mf-reciter') setPref({ reciter: e.target.value }); });
+document.addEventListener('change', (e) => { if (e.target && e.target.id === 'mf-reciter') { setPref({ reciter: e.target.value }); if (M.playing) playG(M.playing); } });
 document.addEventListener('input', (e) => {
   if (e.target && e.target.id === 'mf-search') {
     const v = e.target.value.trim().toLowerCase();

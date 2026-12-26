@@ -4229,3 +4229,21 @@ document.head.appendChild(s);
 })();
 
 /* dn-v26b: strict fingerprint */
+
+/* dn-v27: Android sensor compass */
+;(function () {
+  if (!DN_PA) return;
+  let on = false, heard = false;
+  const render0 = render;
+  render = function () {
+    render0();
+    try {
+      const want = state.isAuthenticated && state.dashTab === 'qibla';
+      if (want === on) return;
+      on = want;
+      if (!want) { DN_PA.headingStop().catch(function () { }); return; }
+      if (!heard) { heard = true; DN_PA.addListener('heading', CP.nativeFeed); }
+      DN_PA.headingStart().catch(function () { const el = document.getElementById('cp-status'); if (el) el.textContent = 'This phone has no compass sensor.'; });
+    } catch (e) { }
+  };
+})();
