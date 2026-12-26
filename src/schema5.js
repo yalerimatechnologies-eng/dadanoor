@@ -1,5 +1,16 @@
 const f = (k, l, t, d, x) => Object.assign({ k: k, l: l, t: t, d: d }, x || {});
 export const PASSLOC = [
+{ id: 'dnfeatures', title: 'Quran, Qibla, Hisnul Muslim and Fingerprint', icon: 'shield', sub: 'Switch features on or off, put one under maintenance, and set reader defaults.', fields: [
+{ k: 'quranMaint', l: 'Quran under maintenance', t: 'toggle', d: false, g: 'Maintenance' },
+{ k: 'qiblaMaint', l: 'Qibla under maintenance', t: 'toggle', d: false, g: 'Maintenance' },
+{ k: 'hisnulMaint', l: 'Hisnul Muslim under maintenance', t: 'toggle', d: false, g: 'Maintenance' },
+{ k: 'featureMaintMsg', l: 'Maintenance message', t: 'text', d: '', g: 'Maintenance', ph: 'This section is being improved. Please check back soon.' },
+{ k: 'hisnulEnabled', l: 'Show Hisnul Muslim', t: 'toggle', d: true, g: 'Features' },
+{ k: 'bioEnabled', l: 'Allow fingerprint unlock', t: 'toggle', d: true, g: 'Features' },
+{ k: 'qiblaAuto', l: 'Automatic true north correction', t: 'toggle', d: true, g: 'Features' },
+{ k: 'quranLayout', l: 'Default page layout', t: 'select', d: 'center', g: 'Quran defaults', o: [['center', 'Centred'], ['verse', 'Verse by verse'], ['justify', 'Full width']] },
+{ k: 'quranTheme', l: 'Default background', t: 'select', d: 'dark', g: 'Quran defaults', o: [['dark', 'Black'], ['dim', 'Slate'], ['light', 'Light']] }
+] },
 { id: 'applock', title: 'App Passcode', icon: 'lock', sub: 'Rules for the on-screen passcode clients can set in Settings.', fields: [
 f('passEnabled', 'Allow clients to use a passcode', 'toggle', true, { g: 'Passcode' }),
 f('passMaxTries', 'Wrong tries before a short lock', 'number', 5, { g: 'Passcode', mn: 3, mx: 10 }),

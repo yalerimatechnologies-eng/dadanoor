@@ -47,6 +47,14 @@ function svg() {
     '<path d="M160 3 L174 28 L146 28 Z" fill="#FF1744" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>' +
     '<g clip-path="url(#cpClip)" pointer-events="none"><ellipse cx="125" cy="72" rx="150" ry="78" fill="url(#cpG)" transform="rotate(-18 160 160)"/></g></svg>';
 }
+let decl = null;
+export function setDecl(d) {
+  if (typeof d !== 'number' || !isFinite(d)) { decl = null; return; }
+  try { if (!localStorage.getItem('dn_cp_auto')) { localStorage.setItem('dn_cp_auto', '1'); localStorage.removeItem(OFFK); } } catch (e) {}
+  decl = d;
+  const el = document.getElementById('cp-decl'); if (el) el.textContent = declText();
+}
+const declText = () => decl == null ? 'True north correction is not automatic here. Use the calibration offset below.' : 'True north correction applied automatically: ' + fmtOff(decl);
 export function renderCompass(c) {
   const s = c.state.settings, b = qiblaBearing(s.lat, s.lng), d = Math.round(dist(s.lat, s.lng));
   S.bearing = b;
@@ -69,7 +77,7 @@ export function renderCompass(c) {
     '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:.7rem;"><div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">Qibla</div><div style="font-weight:900;">' + b.toFixed(1) + '&deg;</div></div>' +
     '<div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">Heading</div><div id="cp-heading" style="font-weight:900;">--</div></div>' +
     '<div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">To Kaaba</div><div style="font-weight:900;">' + d.toLocaleString() + ' km</div></div></div>' +
-    '<button id="cp-start" style="' + BT + '">Start Compass</button>' +
+    '<div id="cp-decl" style="font-size:.7rem;color:var(--silver);margin-bottom:.5rem;">' + declText() + '</div><button id="cp-start" style="' + BT + '">Start Compass</button>' +
     offUI() + '<div style="margin-top:.8rem;text-align:left;"><div style="font-size:.7rem;color:var(--silver);margin-bottom:.3rem;">No compass sensor? Drag to test:</div><input id="cp-manual" type="range" min="0" max="359" value="0" style="width:100%;accent-color:var(--red);"></div>' +
     '<div style="font-size:.66rem;color:var(--silver);margin-top:.6rem;">For best accuracy set your location first, keep away from magnets and metal, and sweep the phone in a figure 8 to calibrate.</div></div></div>';
 }
@@ -120,10 +128,11 @@ function paint() {
   if (S.hd != null) {
     const hdEl = document.getElementById('cp-heading'); if (hdEl) hdEl.textContent = Math.round(S.cur) + '\u00b0 ' + DIRS[Math.round(S.cur / 22.5) % 16];
     const a = Math.abs(ang);
-    const face = hiOn ? a < 6 : a < 3;
+    const face = hiOn ? a < 4 : a < 2;
+    const tilted = Math.abs(S.tx) > 10 || Math.abs(S.ty) > 10;
     const st = document.getElementById('cp-status'), ring = document.getElementById('cp-ring');
     if (ring) ring.setAttribute('stroke', face ? '#1fb868' : '#D4AF37');
-    if (st) st.textContent = face ? 'You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
+    if (st) st.textContent = tilted ? 'Hold the phone flat for an accurate reading.' : face ? 'You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
     if (face && !hiOn) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {} }
     hiOn = face;
   }
@@ -131,7 +140,7 @@ function paint() {
 }
 function loop() {
   if (S.hd != null) {
-    const tgt = (S.hd + getOff() + scr() + 720) % 360;
+    const tgt = (S.hd + getOff() + (decl || 0) + scr() + 720) % 360;
     const d = ((tgt - S.cur + 540) % 360) - 180;
     S.cur = (S.cur + d * 0.25 + 360) % 360;
   }

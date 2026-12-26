@@ -13,8 +13,11 @@ const THEMES = {
   dim: { n: 'Slate', bg: '#1b2130', k: '#e9ecf3', m: '#8ab4ff', line: 'rgba(255,255,255,.11)', hl: 'rgba(138,180,255,.2)' },
   light: { n: 'Light', bg: '#ffffff', k: '#14171c', m: '#0f7a57', line: 'rgba(0,0,0,.1)', hl: 'rgba(15,122,87,.13)' }
 };
+const LAYS = { center: 'Centred', verse: 'Verse by verse', justify: 'Full width' };
 const RECS = [['ar.alafasy', 'Mishary Alafasy'], ['ar.abdulbasitmurattal', 'Abdul Basit'], ['ar.husary', 'Mahmoud Al-Husary'], ['ar.abdurrahmaansudais', 'As-Sudais'], ['ar.saoodshuraym', 'Ash-Shuraim'], ['ar.mahermuaiqly', 'Maher Al-Muaiqly']];
-const CSS = '.mf-page{background:var(--bg);color:var(--k);border-radius:1.1rem;padding:1rem .9rem 1.2rem;margin:0 -.4rem}' +
+const CSS = '.mf-page[data-lay=center] .mf-text{text-align:center;text-align-last:center;word-spacing:.08em}' +
+  '.mf-page[data-lay=verse] .mf-v{display:block;padding:.45rem 0;border-bottom:1px solid var(--line);text-align:center}' +
+  '.mf-page{border:1px solid var(--line);background:var(--bg);color:var(--k);border-radius:1.1rem;padding:1rem .9rem 1.2rem;margin:0 -.7rem}' +
   '.mf-hd{display:flex;justify-content:space-between;gap:.6rem;font-size:.74rem;font-weight:700;color:var(--m);padding-bottom:.6rem;border-bottom:1px solid var(--line);margin-bottom:.8rem}' +
   '.mf-text{direction:rtl;text-align:justify;text-align-last:center;font-size:var(--fs);line-height:var(--lh);font-family:var(--qf)}' +
   '.mf-v{border-radius:6px;cursor:pointer}.mf-v.on{background:var(--hl)}' +
@@ -32,7 +35,7 @@ const btn = (attr, label, on) => '<button ' + attr + ' style="' + (on ? R : B) +
 
 let M = { data: null, loading: false, err: '', view: 'read', idx: 'surah', sel: null, tr: null, trLoading: false, rr: null, audio: null, playing: null, gmap: null };
 
-function pref() { try { return { page: 1, fs: (window.__DNC && window.__DNC.quranSize) || 27, font: (window.__DNC && window.__DNC.quranFont) || 'sch', theme: 'dark', lh: 2.3, tfs: 15, tr: false, reciter: 'ar.alafasy', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { page: 1, fs: (window.__DNC && window.__DNC.quranSize) || 27, font: (window.__DNC && window.__DNC.quranFont) || 'sch', theme: 'dark', lh: 2.3, tfs: 15, tr: false, reciter: 'ar.alafasy' }; } }
+function pref() { try { return { page: 1, fs: (window.__DNC && window.__DNC.quranSize) || 27, font: (window.__DNC && window.__DNC.quranFont) || 'sch', theme: (window.__DNC && window.__DNC.quranTheme) || 'dark', lh: 2.3, tfs: 15, tr: false, reciter: 'ar.alafasy', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { page: 1, fs: (window.__DNC && window.__DNC.quranSize) || 27, font: (window.__DNC && window.__DNC.quranFont) || 'sch', theme: 'dark', lh: 2.3, tfs: 15, tr: false, reciter: 'ar.alafasy' }; } }
 function setPref(p) { const n = { ...pref(), ...p }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch {} return n; }
 function syncLast(s) { try { const q = JSON.parse(localStorage.getItem('dn_quran') || '{}'); q.last = s; localStorage.setItem('dn_quran', JSON.stringify(q)); } catch {} }
 
@@ -93,6 +96,7 @@ function settingsUI(pr) {
   const three = 'display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;';
   return '<div class="noor-glass-card"><h3 style="font-size:.95rem;font-weight:900;">Reading settings</h3>' +
     slider('Arabic text size', 'fs', 18, 60, 1, pr.fs) + slider('Translation size', 'tfs', 12, 26, 1, pr.tfs) + slider('Line spacing', 'lh', 1.8, 3.2, 0.1, pr.lh) +
+    '<div class="mf-row">Page layout</div><div style="' + three + '">' + Object.keys(LAYS).map(k => btn('data-mf-lay="' + k + '"', LAYS[k], (pr.layout || (window.__DNC || {}).quranLayout || 'center') === k)).join('') + '</div>' +
     '<div class="mf-row">Background</div><div style="' + three + '">' + Object.keys(THEMES).map(k => btn('data-mf-theme="' + k + '"', THEMES[k].n, (pr.theme || 'dark') === k)).join('') + '</div>' +
     '<div class="mf-row">Text size for the whole app</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem;">' + [[0.92, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Extra']].map(x => btn('data-mf-app="' + x[0] + '"', x[1], scale === x[0])).join('') + '</div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.8rem;">' + btn('data-mf-font', 'Font: ' + FONTS[pr.font || 'sch'][1]) + btn('data-mf-marks', 'Pause signs: ' + (pr.marks ? 'On' : 'Off'), pr.marks) + '</div>' +
@@ -111,14 +115,14 @@ function renderPage(pr) {
       html += '<div class="mf-bn"><div style="font-family:var(--qf);font-size:1.7rem;line-height:1.7;">' + esc(x[1]) + '</div><div style="font-size:.7rem;opacity:.75;">' + esc(x[2]) + ' - ' + esc(x[3]) + ' - ' + x[5] + ' ayahs</div></div>';
       if (s !== 1 && s !== 9) html += '<div class="mf-bs">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
     }
-    const v = '<span class="mf-v' + (M.sel === g ? ' on' : '') + '" data-mf-v="' + g + '">' + esc(cleanTxt(a[3], pr.marks)) + ' <span class="mf-e">' + AR(n) + '</span></span> ';
+    const v = '<span class="mf-v' + (M.sel === g ? ' on' : '') + '" data-mf-v="' + g + '">' + esc(cleanTxt(a[3], pr.marks)) + '\u00a0<span class="mf-e">' + AR(n) + '</span></span> ';
     if (pr.tr) html += '<div class="mf-ay"><div class="mf-text">' + v + '</div><div class="mf-tl">' + (M.tr ? esc(trText(s, n)) : 'Loading...') + '</div></div>';
     else buf += v;
   });
   flush();
   const names = [...new Set(ay.map(a => a[0]))].map(s => d.sn[s - 1][2]).join(', ');
   const bar = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;">' + btn('data-mf-view="index"', ico('book', 14) + ' Index') + btn('data-mf-tr', 'Translation', pr.tr) + btn('data-mf-set', 'Aa Settings', M.set) + '</div>';
-  const page = '<div id="mf-page" class="mf-page" style="--bg:' + t.bg + ';--k:' + t.k + ';--m:' + t.m + ';--line:' + t.line + ';--hl:' + t.hl + ';--fs:' + pr.fs + 'px;--tfs:' + pr.tfs + 'px;--lh:' + pr.lh + ';">' +
+  const page = '<div id="mf-page" class="mf-page" data-lay="' + (pr.layout || (window.__DNC || {}).quranLayout || 'center') + '" style="--bg:' + t.bg + ';--k:' + t.k + ';--m:' + t.m + ';--line:' + t.line + ';--hl:' + t.hl + ';--fs:' + pr.fs + 'px;--tfs:' + pr.tfs + 'px;--lh:' + pr.lh + ';">' +
     '<div class="mf-hd"><span>' + esc(names) + '</span><span>Juz ' + juz + '</span></div>' + html + '<div class="mf-pn">Page ' + pg + '</div></div>';
   let sel = '';
   if (M.sel != null && M.gmap[M.sel]) {
@@ -171,6 +175,7 @@ document.addEventListener('click', (e) => {
   const ix = q('[data-mf-idx]'); if (ix) { M.idx = ix.dataset.mfIdx; M.rr(); return; }
   const fs = q('[data-mf-fs]'); if (fs) { setPref({ fs: Math.max(18, Math.min(60, pref().fs + parseInt(fs.dataset.mfFs, 10))) }); M.rr(); return; }
   if (q('[data-mf-set]')) { M.set = !M.set; M.rr(); return; }
+  const ly = q('[data-mf-lay]'); if (ly) { setPref({ layout: ly.dataset.mfLay }); M.rr(); return; }
   const th = q('[data-mf-theme]'); if (th) { setPref({ theme: th.dataset.mfTheme }); M.rr(); return; }
   const ap = q('[data-mf-app]'); if (ap) { TH.setTheme({ scale: parseFloat(ap.dataset.mfApp) }); M.rr(); return; }
   if (q('[data-mf-font]')) { const k = Object.keys(FONTS), c = pref().font || 'sch'; setPref({ font: k[(k.indexOf(c) + 1) % k.length] }); applyFont(); M.rr(); return; }

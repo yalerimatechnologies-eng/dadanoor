@@ -111,6 +111,41 @@ public class PrayerAlarmPlugin extends Plugin {
   }
 
   @PluginMethod
+  public void declination(PluginCall call) {
+    Double lat = call.getDouble("lat"), lng = call.getDouble("lng");
+    if (lat == null || lng == null) { call.reject("no position"); return; }
+    android.hardware.GeomagneticField f = new android.hardware.GeomagneticField(lat.floatValue(), lng.floatValue(), 0f, System.currentTimeMillis());
+    JSObject r = new JSObject();
+    r.put("value", (double) f.getDeclination());
+    call.resolve(r);
+  }
+
+  @PluginMethod
+  public void bioStatus(PluginCall call) {
+    android.hardware.biometrics.BiometricManager m = (android.hardware.biometrics.BiometricManager) getContext().getSystemService(Context.BIOMETRIC_SERVICE);
+    JSObject r = new JSObject();
+    r.put("available", m != null && m.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS);
+    call.resolve(r);
+  }
+
+  @PluginMethod
+  public void bioAuth(final PluginCall call) {
+    getActivity().runOnUiThread(() -> {
+      try {
+        java.util.concurrent.Executor ex = ContextCompat.getMainExecutor(getContext());
+        new android.hardware.biometrics.BiometricPrompt.Builder(getContext())
+          .setTitle("Unlock DADA NOOR")
+          .setNegativeButton("Use passcode", ex, (d, w) -> call.reject("cancelled"))
+          .build()
+          .authenticate(new android.os.CancellationSignal(), ex, new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) { call.resolve(); }
+            @Override public void onAuthenticationError(int code, CharSequence msg) { call.reject(String.valueOf(msg)); }
+          });
+      } catch (Exception e) { call.reject("fingerprint unavailable"); }
+    });
+  }
+
+  @PluginMethod
   public void openAppSettings(PluginCall call) {
     try {
       Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));

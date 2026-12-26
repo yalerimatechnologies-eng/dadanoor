@@ -4148,3 +4148,70 @@ document.head.appendChild(s);
     } catch (e) { mini(); }
   });
 })();
+
+/* dn-v25: feature maintenance, true north, fingerprint unlock */
+;(function () {
+  const cfg = function () { return window.__DNC || {}; };
+  const isAdmin = function () { return state.activeUser && state.activeUser.role === 'superadmin'; };
+  const page0 = dnPage;
+  dnPage = function (tab, sch) {
+    const C = cfg(), off = (tab === 'quran' && C.quranMaint) || (tab === 'qibla' && C.qiblaMaint) || (tab === 'azkar' && (C.hisnulMaint || C.hisnulEnabled === false));
+    if (off && !isAdmin()) return '<div class="noor-glass-card" style="text-align:center"><h3>Under maintenance</h3><p style="margin-top:.6rem">' + String(C.featureMaintMsg || 'This section is being improved. Please check back soon.').replace(/</g, '&lt;') + '</p></div>';
+    return page0(tab, sch);
+  };
+  const bioKey = function (u) { return 'dn_bio_' + String((u && u.email) || '').toLowerCase(); };
+  const bioOn = function (u) { return cfg().bioEnabled !== false && u && !!dnPRec(u) && dnJ(bioKey(u), false) === true; };
+  let bioOk = false;
+  if (DN_PA) DN_PA.bioStatus().then(function (r) { bioOk = !!r.available; render(); }).catch(function () { });
+  function settingsCard() {
+    const u = state.activeUser, col = document.querySelector('main > div');
+    if (!bioOk || cfg().bioEnabled === false || state.dashTab !== 'settings' || !u || !col || document.getElementById('dn-bio')) return;
+    const el = document.createElement('div'); el.id = 'dn-bio'; el.className = 'noor-glass-card';
+    el.innerHTML = '<div style="font-weight:900">Fingerprint unlock</div><p style="font-size:.74rem;margin:.3rem 0 .6rem">' + (dnPRec(u) ? 'Any fingerprint saved on this phone can unlock the app. Your passcode still works.' : 'Set a passcode first, then turn this on.') + '</p>' +
+      (dnPRec(u) ? '<button id="dn-bio-t" style="width:100%;padding:.75rem;border:0;border-radius:.85rem;background:var(--red);color:#fff;font-weight:800">' + (dnJ(bioKey(u), false) ? 'Turn off' : 'Turn on') + '</button>' : '');
+    col.insertAdjacentElement('afterbegin', el);
+  }
+  document.addEventListener('click', async function (e) {
+    if (!(e.target.closest && e.target.closest('#dn-bio-t'))) return;
+    const u = state.activeUser, on = dnJ(bioKey(u), false);
+    try { if (!on) await DN_PA.bioAuth(); dnW(bioKey(u), !on); render(); } catch (x) { UI.toast('Fingerprint not confirmed'); }
+  });
+  async function unlock(pad) {
+    const login = pad.id === 'dn-login-pass';
+    let u = state.activeUser;
+    if (login) { const last = localStorage.getItem('dn_pass_last') || ''; u = (state.profiles || []).find(function (x) { return String(x.email || '').toLowerCase() === last; }); }
+    if (!bioOk || !bioOn(u)) return;
+    try { await DN_PA.bioAuth(); } catch (x) { return; }
+    if (!pad.isConnected) return;
+    dnHold(false); dnUnlocked = true;
+    if (login) { pad.remove(); dnLockSeen = true; dnRestoring = false; dnAway = 0; state.activeUser = u; state.isAuthenticated = true; state.dashTab = 'home'; render(); }
+    else { if (dnLockApi) { dnLockApi.close(); dnLockApi = null; } else pad.remove(); dnTouched = Date.now(); dnSeen(); }
+  }
+  new MutationObserver(function () {
+    const pad = document.querySelector('#dn-lock,#dn-login-pass');
+    if (!pad || pad.dataset.bio || !bioOk) return;
+    const u = pad.id === 'dn-lock' ? state.activeUser : (state.profiles || []).find(function (x) { return String(x.email || '').toLowerCase() === (localStorage.getItem('dn_pass_last') || ''); });
+    if (!bioOn(u)) return;
+    pad.dataset.bio = '1';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Use fingerprint';
+    b.style.cssText = 'display:block;margin:.8rem auto 0;padding:.7rem 1.4rem;border-radius:2rem;border:1px solid #D4AF37;background:transparent;color:#D4AF37;font-weight:800';
+    b.onclick = function () { unlock(pad); };
+    (pad.querySelector('.dn-kp-c') || pad).appendChild(b);
+    setTimeout(function () { unlock(pad); }, 350);
+  }).observe(document.body, { childList: true });
+  let declFor = '';
+  const render0 = render;
+  render = function () {
+    render0();
+    try {
+      if (!state.isAuthenticated) return;
+      if (cfg().hisnulEnabled === false) document.querySelector('.dn-go[data-tab="azkar"]')?.remove();
+      settingsCard();
+      const S = state.settings;
+      if (state.dashTab === 'qibla' && S) {
+        if (cfg().qiblaAuto === false || !DN_PA) { CP.setDecl(null); declFor = ''; return; }
+        DN_PA.declination({ lat: S.lat, lng: S.lng }).then(function (r) { CP.setDecl(r.value); }).catch(function () { });
+      }
+    } catch (e) { }
+  };
+})();
