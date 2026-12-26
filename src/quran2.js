@@ -6,7 +6,7 @@ export const QFONTS = {
   sch: ["'Scheherazade New','Amiri Quran','Noto Naskh Arabic',serif", 'Scheherazade'],
   naskh: ["'Noto Naskh Arabic','Amiri Quran','Traditional Arabic',serif", 'Naskh']
 };
-export const RECITERS = [['ar.alafasy', 'Mishary Alafasy'], ['ar.abdulbasitmurattal', 'Abdul Basit'], ['ar.husary', 'Mahmoud Al-Husary'], ['ar.minshawi', 'Al-Minshawi'], ['ar.abdurrahmaansudais', 'Abdurrahman As-Sudais'], ['ar.saoodshuraym', 'Saud Ash-Shuraim'], ['ar.mahermuaiqly', 'Maher Al-Muaiqly']];
+export const RECITERS = [['ar.alafasy', 'Mishary Alafasy'], ['ar.abdulbasitmurattal', 'Abdul Basit'], ['ar.husary', 'Mahmoud Al-Husary'], ['ar.abdurrahmaansudais', 'Abdurrahman As-Sudais'], ['ar.saoodshuraym', 'Saud Ash-Shuraim'], ['ar.mahermuaiqly', 'Maher Al-Muaiqly']];
 const PAPER = {
   cream: { bg: 'linear-gradient(135deg,#fbf3dc 0%,#f1e2b8 100%)', ink: '#2a1c0c', edge: '#b88a2c', mark: '#9a6b12' },
   white: { bg: 'linear-gradient(135deg,#ffffff,#f3f3ee)', ink: '#1a1a1a', edge: '#9aa0a6', mark: '#7a6a2a' },

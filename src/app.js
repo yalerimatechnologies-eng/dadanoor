@@ -5,6 +5,7 @@ import { dnDefaults as dnCfgDefaults, buildCss as dnBuildCss, DN_SCHEMA as DN_CF
 import './build.js';
 import { preloadAdhan, unlockAudio } from './soundAndSync.js';
 import * as MS from './mushaf.js';
+import * as AZ from './azkar.js';
 import * as UI from './ui.js';
 import * as TH from './theme.js';
 import * as CP from './compass.js';
@@ -3137,7 +3138,7 @@ function dnQuranDl() {
   const pg = document.getElementById('mf-page'); if (!pg || !pg.previousElementSibling) return;
   const el = document.createElement('div'); el.id = 'dn-qdl'; el.className = 'noor-glass-card';
   el.innerHTML = '<div style="font-weight:900;font-size:.9rem;margin-bottom:.2rem;">Offline recitation</div><div style="font-size:.68rem;opacity:.7;margin-bottom:.6rem;">Save the recitation of your chosen reciter, then it plays with no internet.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;"><button class="dn-cm-chip" data-qd-page>Save this page</button><button class="dn-cm-chip" data-qd-surah>Save this surah</button></div><div id="dn-qdl-s" style="font-size:.68rem;opacity:.8;margin-top:.5rem;"></div>';
-  pg.previousElementSibling.insertAdjacentElement('afterend', el);
+  pg.parentElement.appendChild(el);
 }
 let dnQdP = null, dnQdD = null;
 function dnQdLoad() { if (dnQdP) return dnQdP; dnQdP = fetch('./public/quran/mushaf.json').then(function (r) { return r.json(); }).then(function (j) { dnQdD = j; }).catch(function () { dnQdP = null; }); return dnQdP; }
@@ -3893,7 +3894,7 @@ const C = window.__DNC || {};
 const r = await dnGeo(!!manual); if (r.err) return r;
 const lat = r.p.coords.latitude, lng = r.p.coords.longitude, moved = dnKm(S.lat, S.lng, lat, lng), first = !S.locAuto;
 if (!manual && !first && moved < (Number(C.locMinKm) || 20)) return { ok: true, moved: false };
-S.lat = lat; S.lng = lng; S.locAuto = true; S.locAt = Date.now();
+S.lat = lat; S.lng = lng; S.locAuto = true; S.locAt = Date.now(); S.locAcc = Math.round(r.p.coords.accuracy || 0); S.locManual = false;
 let name = ''; if (C.geoName !== false && navigator.onLine) name = await dnPlace(lat, lng);
 S.locationName = name || ('My Location (' + lat.toFixed(2) + ', ' + lng.toFixed(2) + ')');
 if (first || moved > 300) S.method = pickMethod(lat, lng);
@@ -4098,4 +4099,52 @@ setInterval(dnIdleCheck, 30000);
 const s = document.createElement('style'); s.id = 'dn-v26-css';
 s.textContent = '.dn-home{gap:.75rem!important;padding-top:.25rem}.dn-home>.noor-glass-card,.dn-home>.dn-hubcard,main .dn-hero.dn-h25,#dn-hub,#dn-ann{border-radius:1.5rem!important}';
 document.head.appendChild(s);
+})();
+
+/* dn-v24b-update: Hisnul Muslim, manual location, Android back button */
+;(function () {
+  const page0 = dnPage;
+  dnPage = function (tab, sch) { return tab === 'azkar' ? AZ.render(render) : page0(tab, sch); };
+  let asked = false;
+  const render0 = render;
+  render = function () {
+    render0();
+    try {
+      if (!state.isAuthenticated) return;
+      if (state.dashTab === 'home') AZ.tile();
+      const S = state.settings;
+      if (state.dashTab === 'qibla' && !asked && S && !S.locAuto && !S.locManual) { asked = true; dnLocate(false); }
+    } catch (e) { }
+  };
+  document.addEventListener('click', async function (e) {
+    if (!(e.target.closest && e.target.closest('#cp-save'))) return;
+    const a = document.getElementById('cp-lat').value.trim(), b = document.getElementById('cp-lng').value.trim(), lat = Number(a), lng = Number(b), S = state.settings;
+    if (!a || !b || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) { UI.toast('Enter a valid latitude and longitude'); return; }
+    Object.assign(S, { lat: lat, lng: lng, locAuto: false, locManual: true, locAt: Date.now(), locationName: 'Manual location', method: pickMethod(lat, lng) });
+    await saveSettings(S);
+    try { await dnNativeSync(true); } catch (x) { }
+    try { pushStatus(); } catch (x) { }
+    state.aladhanStatus = 'Location saved.'; render();
+  });
+  let A = null;
+  try { if (DN_NATIVE) A = window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('App') : window.Capacitor.Plugins.App; } catch (e) { }
+  if (!A || !A.addListener) return;
+  const mini = function () { try { A.minimizeApp(); } catch (e) { } };
+  A.addListener('backButton', function () {
+    try {
+      if (document.querySelector('#dn-lock,#dn-login-pass,#dn-gate,#dn-upd,#dn-fupd,#dn-maint,#dn-ring,#dn-mfa,#dn-appupd')) return mini();
+      const ms = document.querySelectorAll('.dn-modal,#dn-kp,#dn-tour,#dn-overlay,#dn-nsheet');
+      if (ms.length) {
+        const top = ms[ms.length - 1], x = top.querySelector('[data-v="0"],[data-x="later"],[data-u="later"],[data-annm-x],[data-cm-close],[data-nb-toggle],#tm-n,#dn-ov-stop,#dn-own-x,[data-tour="skip"],[data-k="cancel"],.dn-b.ghost');
+        if (x) x.click(); else top.remove();
+        return;
+      }
+      if (!state.isAuthenticated) return mini();
+      const q = document.querySelector('[data-mf-view="index"],[data-q-back]'); if (state.dashTab === 'quran' && q) return q.click();
+      if (state.dashTab === 'azkar' && AZ.back()) return render();
+      if (state.dashTab === 'features' && dnFtOpenK) { dnFtOpenK = null; return render(); }
+      if (state.dashTab !== 'home') { state.dashTab = 'home'; render(); window.scrollTo(0, 0); return; }
+      mini();
+    } catch (e) { mini(); }
+  });
 })();

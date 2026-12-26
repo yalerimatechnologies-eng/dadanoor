@@ -53,14 +53,23 @@ export function renderCompass(c) {
   const box = 'padding:.6rem;border-radius:.9rem;background:rgba(255,255,255,0.06);';
   const BT = 'width:100%;padding:.75rem;border:none;border-radius:.85rem;background:var(--red);color:#fff;font-weight:800;font-size:.8rem;cursor:pointer;';
   const BG = 'width:100%;padding:.75rem;border:1px solid rgba(192,192,192,0.4);border-radius:.85rem;background:rgba(255,255,255,0.08);color:#fff;font-weight:800;font-size:.8rem;cursor:pointer;';
-  return '<div style="display:flex;flex-direction:column;gap:1.1rem;"><div class="noor-glass-card" style="text-align:center;">' +
+  const h = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const inp = 'width:100%;min-width:0;padding:.65rem;border-radius:.8rem;background:rgba(255,255,255,0.08);border:1px solid rgba(192,192,192,0.35);color:#fff;';
+  const loc = '<div class="noor-glass-card"><h3 style="font-size:.95rem;font-weight:900;">Location settings</h3>' +
+    '<div style="font-weight:800;margin-top:.5rem;">' + h(s.locationName) + '</div>' +
+    '<div style="font-size:.7rem;color:var(--silver);">' + Number(s.lat).toFixed(4) + ', ' + Number(s.lng).toFixed(4) + (s.locAcc && s.locAuto ? ' - accurate to about ' + s.locAcc + ' m' : '') + (s.locAt ? ' - set ' + new Date(s.locAt).toLocaleString() : '') + '</div>' +
+    '<button id="cp-locate" style="' + BT + 'margin-top:.6rem;">Detect my location</button>' +
+    '<div style="font-size:.74rem;margin-top:.5rem;">' + h(c.state.aladhanStatus || '') + '</div>' +
+    '<details style="margin-top:.5rem;"><summary style="font-size:.76rem;font-weight:800;cursor:pointer;">Enter coordinates manually</summary><div style="display:grid;grid-template-columns:1fr 1fr auto;gap:.4rem;margin-top:.5rem;">' +
+    '<input id="cp-lat" inputmode="decimal" placeholder="Latitude" style="' + inp + '"><input id="cp-lng" inputmode="decimal" placeholder="Longitude" style="' + inp + '"><button id="cp-save" style="' + BG + 'width:auto;">Save</button></div></details></div>';
+  return '<div style="display:flex;flex-direction:column;gap:1.1rem;">' + loc + '<div class="noor-glass-card" style="text-align:center;">' +
     '<h3 style="font-size:1rem;font-weight:900;margin-bottom:.1rem;">Qibla Compass</h3><div style="font-size:.72rem;color:var(--silver);margin-bottom:.6rem;">' + String(s.locationName).replace(/</g, '&lt;') + '</div>' +
     '<div style="perspective:900px;padding:.4rem 0 .2rem;"><div id="cp-tilt" style="transform-style:preserve-3d;transition:transform .12s linear;">' + svg() + '</div></div>' +
     '<div id="cp-status" style="font-size:.82rem;font-weight:800;margin:.7rem 0 .5rem;min-height:2.4em;">Tap Start Compass, then hold the phone flat.</div>' +
     '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:.7rem;"><div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">Qibla</div><div style="font-weight:900;">' + b.toFixed(1) + '&deg;</div></div>' +
     '<div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">Heading</div><div id="cp-heading" style="font-weight:900;">--</div></div>' +
     '<div style="' + box + '"><div style="font-size:.64rem;color:var(--silver);">To Kaaba</div><div style="font-weight:900;">' + d.toLocaleString() + ' km</div></div></div>' +
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;"><button id="cp-start" style="' + BT + '">Start Compass</button><button id="cp-locate" style="' + BG + '">Detect location</button></div>' +
+    '<button id="cp-start" style="' + BT + '">Start Compass</button>' +
     offUI() + '<div style="margin-top:.8rem;text-align:left;"><div style="font-size:.7rem;color:var(--silver);margin-bottom:.3rem;">No compass sensor? Drag to test:</div><input id="cp-manual" type="range" min="0" max="359" value="0" style="width:100%;accent-color:var(--red);"></div>' +
     '<div style="font-size:.66rem;color:var(--silver);margin-top:.6rem;">For best accuracy set your location first, keep away from magnets and metal, and sweep the phone in a figure 8 to calibrate.</div></div></div>';
 }
