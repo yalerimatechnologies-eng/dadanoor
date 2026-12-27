@@ -2,6 +2,7 @@ const f = (k, l, t, d, x) => Object.assign({ k: k, l: l, t: t, d: d }, x || {});
 export const PASSLOC = [
 { id: 'daily', title: 'Daily Content and Qibla', icon: 'shield', sub: 'A new verse, hadith and dua each day. Your own verse or hadith list, if filled in, is used instead.', fields: [
 { k: 'dailyAuto', l: 'Automatic daily verse and hadith', t: 'toggle', d: true, g: 'Daily' },
+{ k: 'hisnulAudio', l: 'Hisnul Muslim recitation', t: 'toggle', d: true, g: 'Daily' },
 { k: 'duaDaily', l: 'Show Dua of the day', t: 'toggle', d: true, g: 'Daily' },
 { k: 'qiblaVibrate', l: 'Vibrate when Qibla is found', t: 'toggle', d: true, g: 'Qibla' },
 { k: 'sunCheck', l: 'Show the sun check', t: 'toggle', d: true, g: 'Qibla' }

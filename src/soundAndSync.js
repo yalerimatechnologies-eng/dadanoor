@@ -8,6 +8,9 @@ export const REAL_ADHAN_LIBRARY = [
   { id: 'makkah_ali_mulla', name: 'Mecca Grand Mosque (Sheikh Ali Ahmad Mulla)', reciter: 'Sheikh Ali Mulla (Muazzin of Masjid al-Haram)', url: './public/audio/makkah.mp3', fallbackUrl: './public/audio/makkah.mp3' },
   { id: 'madinah_nabawi', name: 'Medina Prophet Mosque (Masjid an-Nabawi)', reciter: 'Sheikh Essam Bukhari', url: './public/audio/madina.mp3', fallbackUrl: './public/audio/makkah.mp3' },
   { id: 'makkah_fajr', name: 'Mecca Grand Mosque Dawn Adhan (As-Salatu Khayrun Mina-Nawm)', reciter: 'Sheikh Ali Mulla (Fajr Special)', url: './public/audio/fajr.mp3', fallbackUrl: './public/audio/makkah.mp3' },
+  { id: 'al_rajhi', name: 'Al-Rajhi Mosque Adhan (Saudi Arabia)', reciter: 'Al-Rajhi Mosque Adhan (Saudi Arabia)', url: './public/audio/rajhi.mp3', fallbackUrl: './public/audio/makkah.mp3' },
+  { id: 'madinah_two', name: 'Medina Prophet Mosque Adhan (second voice)', reciter: 'Medina Prophet Mosque Adhan (second voice)', url: './public/audio/madina2.mp3', fallbackUrl: './public/audio/makkah.mp3' },
+  { id: 'turkiye', name: 'Turkiye Adhan', reciter: 'Turkiye Adhan', url: './public/audio/turkey.mp3', fallbackUrl: './public/audio/makkah.mp3' },
   { id: 'al_aqsa', name: 'Al-Aqsa Mosque Jerusalem Adhan', reciter: 'Sheikh Naji Qazzaz', url: './public/audio/alaqsa.mp3', fallbackUrl: './public/audio/makkah.mp3' }
 ];
 

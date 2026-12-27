@@ -112,7 +112,7 @@ function player(pr) {
   return '<div class="noor-glass-card"><div style="font-weight:900;font-size:.9rem;margin-bottom:.4rem">' + ico('volume', 16) + ' Listen to the recitation</div>' +
     '<select id="mf-reciter" style="width:100%;padding:.65rem;border-radius:.8rem;background:#111;color:#fff;border:1px solid rgba(192,192,192,0.4)">' + RECS.map(([id, n]) => '<option value="' + id + '"' + (pr.reciter === id ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
     '<div style="display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:.4rem;margin-top:.5rem">' + btn('data-mf-step="-1"', ico('chevL', 14)) + btn('data-mf-pp', playing ? 'Pause' : ico('play', 14) + ' Play', true) + btn('data-mf-step="1"', ico('chevR', 14)) + btn('id="mf-stop"', ico('stop', 14)) + '</div>' +
-    '<div style="display:grid;margin-top:.5rem">' + btn('data-mf-all', 'Save this reciter for offline (large, use Wi-Fi)') + '</div>' +
+    '<div style="display:grid;gap:.4rem;margin-top:.5rem">' + btn('data-mf-surah', 'Save this surah for offline') + btn('data-mf-all', 'Save this reciter for offline (large, use Wi-Fi)') + '</div>' +
     '<div id="mf-status" style="font-size:.72rem;color:var(--silver);margin-top:.5rem">' + esc(M.status || 'Press Play to hear this page. Needs internet unless saved offline.') + '</div></div>';
 }
 const REMOTE = 'https://files.quran.app/hafs/madani/width_1024/page';
@@ -123,22 +123,25 @@ function realPage(pg) {
     '</div>' + btn('data-mf-zoom', M.zoom ? 'Fit page' : 'Zoom in');
 }
 let bulk = null;
-async function saveAll() {
+async function saveAll(only) {
   if (bulk) { bulk.stop = true; return; }
   const rec = pref().reciter, job = bulk = { stop: false, done: 0, fail: 0 };
   const show = (t) => { const b = document.querySelector('[data-mf-all]'); if (b) b.textContent = t; status(t); };
   try {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-    const c = await caches.open('dn-qaudio'); let next = 1;
+    let next = 1, last = 6236;
+    if (only) { const ids = M.data.p.flat().filter(a => a[0] === only).map(a => a[2]); next = Math.min(...ids); last = Math.max(...ids); }
+    const total = last - next + 1;
+    const c = await caches.open('dn-qaudio');
     const work = async () => {
-      while (next <= 6236 && !job.stop && job.fail < 20) {
+      while (next <= last && !job.stop && job.fail < 20) {
         const url = 'https://cdn.islamic.network/quran/audio/64/' + rec + '/' + (next++) + '.mp3';
         try { if (!(await c.match(url))) { const r = await fetch(url); if (!r.ok) throw new Error('x'); await c.put(url, r); } job.done++; } catch (e) { job.fail++; }
-        if (job.done % 10 === 0) show('Saving ' + job.done + ' of 6236 verses. Tap to stop.');
+        if (job.done % 10 === 0) show('Saving ' + job.done + ' of ' + total + ' verses. Tap to stop.');
       }
     };
     await Promise.all([work(), work(), work(), work()]);
-    show(job.done === 6236 ? 'Whole Quran saved for offline listening.' : 'Saved ' + job.done + ' verses. Tap Save again to continue.');
+    show(job.done === total ? (only ? 'Surah saved for offline listening.' : 'Whole Quran saved for offline listening.') : 'Saved ' + job.done + ' verses. Tap Save again to continue.');
   } catch (e) { show('Could not save. Check free storage space.'); }
   bulk = null;
 }
@@ -227,6 +230,7 @@ document.addEventListener('click', (e) => {
   if (q('[data-mf-tr]')) { setPref({ tr: !pref().tr }); M.rr(); return; }
   const v = q('[data-mf-v]'); if (v) { const g = parseInt(v.dataset.mfV, 10); M.sel = M.sel === g ? null : g; M.rr(); return; }
   if (q('[data-mf-zoom]')) { M.zoom = !M.zoom; M.rr(); return; }
+  if (q('[data-mf-surah]')) { saveAll(M.data.p[pref().page - 1][0][0]); return; }
   if (q('[data-mf-all]')) { saveAll(); return; }
   const first = () => M.data.p[pref().page - 1][0][2];
   if (q('[data-mf-pp]')) { if (M.audio) { if (M.audio.paused) M.audio.play().catch(() => {}); else M.audio.pause(); } else playG(M.sel != null ? M.sel : first()); return; }

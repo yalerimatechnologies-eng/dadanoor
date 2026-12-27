@@ -20,6 +20,38 @@ function load() {
   fetch('./public/azkar/hisn.json').then(r => { if (!r.ok) throw new Error('x'); return r.json(); }).then(j => { Z.data = j; })
     .catch(() => { Z.err = true; }).finally(() => { Z.loading = false; if (Z.rr) Z.rr(); });
 }
+// dn-v34: recitation with offline saving
+const ABASE = 'https://raw.githubusercontent.com/rn0x/Adhkar-json/main/';
+let player = null, job = null, note = '';
+const url = (p) => ABASE + String(p).replace(/^\//, '');
+const say = (t) => { note = t; const e = document.getElementById('az-note'); if (e) e.textContent = t; };
+function stop() { if (player) { player.onended = player.onerror = null; player.pause(); player = null; } }
+async function play() {
+  stop();
+  const it = Z.data[Z.cat].i[Z.page], a = player = new Audio();
+  let src = url(it[2]);
+  try { const c = await caches.open('dn-haudio'), r = await c.match(src); if (r) src = URL.createObjectURL(await r.blob()); } catch (e) {}
+  if (player !== a) return;
+  a.onended = () => { if (Z.cat >= 0 && Z.page < Z.data[Z.cat].i.length - 1) { Z.page++; Z.rr(); play(); } else { player = null; say('Finished.'); } };
+  a.onerror = () => say('No sound. Connect to the internet or save the audio first.');
+  a.src = src; say('Playing...'); a.play().catch(() => say('Tap Play again.'));
+}
+async function saveAudio() {
+  if (job) { job.stop = true; return; }
+  const me = job = { stop: false };
+  const all = [...new Set(Z.data.flatMap(c => c.i.map(x => x[2]).filter(Boolean)))];
+  try {
+    const c = await caches.open('dn-haudio'); let n = 0, bad = 0;
+    for (const p of all) {
+      if (me.stop || bad > 15) break;
+      try { if (!(await c.match(url(p)))) { const r = await fetch(url(p)); if (!r.ok) throw new Error('x'); await c.put(url(p), r); } n++; } catch (e) { bad++; }
+      say('Saved ' + n + ' of ' + all.length + ' recordings. Tap Save again to stop.');
+    }
+    if (n === all.length) say('All recordings saved for offline listening.');
+  } catch (e) { say('Could not save. Check free storage.'); }
+  job = null;
+}
+const audioOn = () => (window.__DNC || {}).hisnulAudio !== false;
 export function render(rr) {
   Z.rr = rr; load();
   if (!document.getElementById('az-css')) { const s = document.createElement('style'); s.id = 'az-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -32,11 +64,19 @@ export function render(rr) {
   return '<div class="az"><div style="display:grid;grid-template-columns:1fr auto auto;gap:.4rem"><button data-az-back>' + ico('chevL', 14) + ' Chapters</button><button data-az-fs="-2">A-</button><button data-az-fs="2">A+</button></div>' +
     '<div class="az-hero" style="padding:.8rem;' + AR + 'font-size:1.2rem" dir="rtl">' + esc(c.n) + '</div><div class="az-bar"><i style="width:' + ((Z.page + 1) / c.i.length * 100) + '%"></i></div>' +
     '<div id="az-page" class="az-card"><div dir="rtl" style="' + AR + 'font-size:' + fs + 'px;line-height:2.2;text-align:center;white-space:pre-wrap">' + esc(it[0]) + '</div></div>' +
+    (audioOn() && it[2] ? '<div style="display:grid;grid-template-columns:2fr 1fr;gap:.5rem"><button data-az-play>' + ico('play', 14) + ' Listen</button><button data-az-stop>' + ico('stop', 14) + ' Stop</button></div><button data-az-save>Save all recordings for offline</button><small id="az-note" style="text-align:center">' + esc(note) + '</small>' : '') +
     '<button class="az-tap' + (done >= it[1] ? ' done' : '') + '" data-az-tap>' + done + ' / ' + it[1] + '</button>' +
     '<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:.6rem;align-items:center"><button data-az-nav="-1">Previous</button><small>' + (Z.page + 1) + ' of ' + c.i.length + '</small><button data-az-nav="1">Next</button></div></div>';
 }
 export function preload() { load(); }
-export function back() { if (Z.cat < 0) return false; Z.cat = -1; return true; }
+document.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest && e.target.closest(s);
+  if (q('[data-az-play]')) play();
+  else if (q('[data-az-stop]')) { stop(); say('Stopped.'); }
+  else if (q('[data-az-save]')) saveAudio();
+  else if (q('[data-az-back],[data-az-nav],[data-az-open],[data-tab]')) { stop(); note = ''; }
+});
+export function back() { stop(); if (Z.cat < 0) return false; Z.cat = -1; return true; }
 export function tile() {
   const g = document.querySelector('.dn-tiles > div'); if (!g || g.querySelector('[data-tab="azkar"]')) return;
   g.insertAdjacentHTML('beforeend', '<button class="dn-go" data-tab="azkar" style="display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.55rem .15rem;border-radius:1rem;background:rgba(255,255,255,0.05);border:1px solid rgba(192,192,192,0.25);color:#fff;"><span style="width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;border:1px solid var(--red);">' + ico('beads', 22) + '</span><span style="font-size:.62rem;font-weight:800;">Hisnul Muslim</span></button>');

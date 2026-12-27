@@ -3403,7 +3403,7 @@ const DN_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && wi
 let DN_PA = null;
 try { if (DN_NATIVE) DN_PA = window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('PrayerAlarm') : window.Capacitor.Plugins.PrayerAlarm; } catch (e) { DN_PA = null; }
 if (DN_PA) window.__DN_NATIVE = true;
-const DN_SND = { makkah_ali_mulla: 'makkah.mp3', madinah_nabawi: 'madina.mp3', makkah_fajr: 'fajr.mp3', al_aqsa: 'alaqsa.mp3' };
+const DN_SND = { turkiye: 'turkey.mp3', madinah_two: 'madina2.mp3', al_rajhi: 'rajhi.mp3', makkah_ali_mulla: 'makkah.mp3', madinah_nabawi: 'madina.mp3', makkah_fajr: 'fajr.mp3', al_aqsa: 'alaqsa.mp3' };
 
 function dnNativePlan() {
   const S = state.settings; if (!S) return [];

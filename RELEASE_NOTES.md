@@ -4,3 +4,5 @@
 - Daily content and Qibla controls in maintenance
 - New download page
 - Maintenance stays signed in until you log out
+- Listen to Hisnul Muslim, and save audio for offline
+- More Adhan voices
