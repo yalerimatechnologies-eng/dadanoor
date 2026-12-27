@@ -33,6 +33,12 @@ jobs:
             convert icon.png -resize ${2}x${2} $R/mipmap-$1/ic_launcher.png
             cp $R/mipmap-$1/ic_launcher.png $R/mipmap-$1/ic_launcher_round.png
           done
+          python3 - <<'INNER'
+          from pathlib import Path
+          for p in Path("android").rglob("*.gradle"):
+              s = p.read_text()
+              p.write_text(s.replace("mavenCentral()", 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()'))
+          INNER
           cd android
           if [ -n "$KEYSTORE_B64" ]; then
             ./gradlew assembleRelease --no-daemon

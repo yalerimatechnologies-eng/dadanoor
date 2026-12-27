@@ -4270,3 +4270,6 @@ document.head.appendChild(s);
     dnUnlocked = false; dnHold(true); dnLockCheck();
   });
 })();
+
+/* dn-v30: native vibration when the Qibla is found */
+if (DN_PA) window.__dnBuzz = function () { DN_PA.buzz().catch(function () { try { navigator.vibrate([250, 100, 250]); } catch (e) { } }); };

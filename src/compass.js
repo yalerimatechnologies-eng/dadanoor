@@ -147,13 +147,13 @@ function paint() {
   if (S.hd != null) {
     const hdEl = document.getElementById('cp-heading'); if (hdEl) hdEl.textContent = Math.round(S.cur) + '\u00b0 ' + DIRS[Math.round(S.cur / 22.5) % 16];
     const a = Math.abs(ang);
-    const face = hiOn ? a < 4 : a < 2;
+    const face = hiOn ? a < 7 : a < 4;
     const tilted = S.nat ? S.nat.tilt > 25 : Math.abs(S.tx) > 10 || Math.abs(S.ty) > 10;
     const weak = S.nat && (S.nat.level < 2 || S.nat.accuracy > 20);
     const st = document.getElementById('cp-status'), ring = document.getElementById('cp-ring');
     if (ring) ring.setAttribute('stroke', face ? '#1fb868' : '#D4AF37');
-    if (st) st.textContent = weak ? 'Low sensor accuracy. Move the phone in a figure 8, away from metal and magnets.' : tilted ? 'Hold the phone flat for an accurate reading.' : face ? 'You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
-    if (face && !hiOn) { try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {} }
+    if (st) st.textContent = weak ? 'Low sensor accuracy. Move the phone in a figure 8, away from metal and magnets.' : tilted ? 'Hold the phone flat for an accurate reading.' : face ? '✅ QIBLA FOUND. You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
+    if (face && !hiOn) { try { if (window.__dnBuzz) window.__dnBuzz(); else if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 400]); } catch {} }
     hiOn = face;
   }
   return true;

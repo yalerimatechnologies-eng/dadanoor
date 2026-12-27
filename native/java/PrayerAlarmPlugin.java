@@ -153,6 +153,13 @@ public class PrayerAlarmPlugin extends Plugin {
   }
 
   @PluginMethod
+  public void buzz(PluginCall call) {
+    android.os.Vibrator v = (android.os.Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+    if (v != null) v.vibrate(android.os.VibrationEffect.createWaveform(new long[] { 0, 250, 100, 250, 100, 400 }, -1));
+    call.resolve();
+  }
+
+  @PluginMethod
   public void headingStart(PluginCall call) {
     compassWanted = startCompass();
     if (compassWanted) call.resolve(); else call.reject("no compass sensor");

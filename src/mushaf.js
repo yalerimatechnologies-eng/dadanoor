@@ -15,7 +15,8 @@ const THEMES = {
 };
 const LAYS = { real: 'Real Mushaf', center: 'Centred', verse: 'Verse by verse', justify: 'Full width' };
 const RECS = [['ar.alafasy', 'Mishary Alafasy'], ['ar.abdulbasitmurattal', 'Abdul Basit'], ['ar.husary', 'Mahmoud Al-Husary'], ['ar.abdurrahmaansudais', 'As-Sudais'], ['ar.saoodshuraym', 'Ash-Shuraim'], ['ar.mahermuaiqly', 'Maher Al-Muaiqly']];
-const CSS = '.mf-page[data-lay=center] .mf-text{text-align:center;text-align-last:center;word-spacing:.08em}' +
+const CSS = '.mf-text,.mf-text *,.mf-bs,.mf-bn>div:first-child{font-family:var(--qf)!important}.mf-text .mf-e{font-family:\'Amiri Quran\'!important}' +
+  '.mf-page[data-lay=center] .mf-text{text-align:center;text-align-last:center;word-spacing:.08em}' +
   '.mf-page[data-lay=verse] .mf-v{display:block;padding:.45rem 0;border-bottom:1px solid var(--line);text-align:center}' +
   '.mf-page{border:1px solid var(--line);background:var(--bg);color:var(--k);border-radius:1.1rem;padding:1rem .9rem 1.2rem;margin:0 -.7rem}' +
   '.mf-hd{display:flex;justify-content:space-between;gap:.6rem;font-size:.74rem;font-weight:700;color:var(--m);padding-bottom:.6rem;border-bottom:1px solid var(--line);margin-bottom:.8rem}' +
@@ -44,6 +45,7 @@ function boot() {
   if (!document.getElementById('mf-fonts')) { const l = document.createElement('link'); l.id = 'mf-fonts'; l.rel = 'stylesheet'; l.href = './public/fonts/quran-fonts.css'; document.head.appendChild(l); }
 }
 boot();
+try { if (!localStorage.getItem('dn_real_v2')) { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); o.layout = 'real'; o.tr = false; localStorage.setItem(KEY, JSON.stringify(o)); localStorage.setItem('dn_real_v2', '1'); } } catch (e) {}
 try { if (!localStorage.getItem('dn_real_v1')) { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); o.layout = 'real'; localStorage.setItem(KEY, JSON.stringify(o)); localStorage.setItem('dn_real_v1', '1'); } } catch (e) {}
 try { if (!localStorage.getItem('dn_font_v3')) { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(o, { font: 'amiri', marks: true, fs: Math.max(o.fs || 0, 30), lh: 2.4 }); localStorage.setItem(KEY, JSON.stringify(o)); localStorage.setItem('dn_font_v3', '1'); } } catch (e) {}
 
@@ -109,7 +111,7 @@ function player(pr) {
   return '<div class="noor-glass-card"><div style="font-weight:900;font-size:.9rem;margin-bottom:.4rem">' + ico('volume', 16) + ' Listen to the recitation</div>' +
     '<select id="mf-reciter" style="width:100%;padding:.65rem;border-radius:.8rem;background:#111;color:#fff;border:1px solid rgba(192,192,192,0.4)">' + RECS.map(([id, n]) => '<option value="' + id + '"' + (pr.reciter === id ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
     '<div style="display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:.4rem;margin-top:.5rem">' + btn('data-mf-step="-1"', ico('chevL', 14)) + btn('data-mf-pp', playing ? 'Pause' : ico('play', 14) + ' Play', true) + btn('data-mf-step="1"', ico('chevR', 14)) + btn('id="mf-stop"', ico('stop', 14)) + '</div>' +
-    btn('data-mf-all style="margin-top:.5rem;width:100%"', 'Save whole Quran by this reciter (large, use Wi-Fi)') +
+    '<div style="display:grid;margin-top:.5rem">' + btn('data-mf-all', 'Save this reciter for offline (large, use Wi-Fi)') + '</div>' +
     '<div id="mf-status" style="font-size:.72rem;color:var(--silver);margin-top:.5rem">' + esc(M.status || 'Press Play to hear this page. Needs internet unless saved offline.') + '</div></div>';
 }
 const REMOTE = 'https://files.quran.app/hafs/madani/width_1024/page';
@@ -161,7 +163,7 @@ function renderPage(pr) {
   const bar = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;">' + btn('data-mf-view="index"', ico('book', 14) + ' Index') + btn('data-mf-tr', 'Translation', pr.tr) + btn('data-mf-set', 'Aa Settings', M.set) + '</div>';
   const page = '<div id="mf-page" class="mf-page" data-lay="' + (pr.layout || (window.__DNC || {}).quranLayout || 'center') + '" style="--bg:' + t.bg + ';--k:' + t.k + ';--m:' + t.m + ';--line:' + t.line + ';--hl:' + t.hl + ';--fs:' + pr.fs + 'px;--tfs:' + pr.tfs + 'px;--lh:' + pr.lh + ';">' +
     '<div class="mf-hd"><span>' + esc(names) + '</span><span>Juz ' + juz + '</span></div>' + html + '<div class="mf-pn">Page ' + pg + '</div></div>';
-  const real = (pr.layout || (window.__DNC || {}).quranLayout || 'real') === 'real' && !pr.tr;
+  const real = (pr.layout || (window.__DNC || {}).quranLayout || 'real') === 'real';
   let sel = '';
   if (M.sel != null && M.gmap[M.sel]) {
     const pos = M.gmap[M.sel], a = d.p[pos[0] - 1][pos[1]], x = d.sn[a[0] - 1];
@@ -174,7 +176,8 @@ function renderPage(pr) {
     '<button data-mf-nav="-1" style="' + B + '"' + (pg <= 1 ? ' disabled' : '') + '>' + ico('chevL', 15) + ' Previous</button>' +
     '<button data-mf-nav="1" style="' + B + '"' + (pg >= 604 ? ' disabled' : '') + '>Next ' + ico('chevR', 15) + '</button></div>' +
     '<div style="display:grid;grid-template-columns:1fr auto;gap:.5rem;margin-top:.6rem;"><input id="mf-jump" type="number" min="1" max="604" inputmode="numeric" placeholder="Go to page (1-604)" style="padding:.65rem .8rem;border-radius:.8rem;background:rgba(255,255,255,0.08);border:1px solid rgba(192,192,192,0.35);color:#fff;"><button id="mf-jump-go" style="' + R + '">Go</button></div></div>';
-  return col(bar + (M.set ? settingsUI(pr) : '') + player(pr) + (real ? realPage(pg) : page) + sel + nav);
+  return col(bar + (M.set ? settingsUI(pr) : '') + player(pr) + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem">' + btn('data-mf-lay="real"', 'Quran paper', real) + btn('data-mf-lay="center"', 'Large text', !real) + '</div>' +
+    (real ? realPage(pg) + (pr.tr ? '<div class="noor-glass-card">' + ay.map(a => '<p style="font-size:' + pr.tfs + 'px;line-height:1.65;margin:.5rem 0"><b>' + a[0] + ':' + a[1] + '</b> ' + (M.tr ? esc(trText(a[0], a[1])) : 'Loading...') + '</p>').join('') + '</div>' : '') : page) + sel + nav);
 }
 
 function goPage(p) {
