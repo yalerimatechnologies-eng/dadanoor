@@ -14,7 +14,7 @@ export const PASSLOC = [
 { k: 'featureMaintMsg', l: 'Maintenance message', t: 'text', d: '', g: 'Maintenance', ph: 'This section is being improved. Please check back soon.' },
 { k: 'hisnulEnabled', l: 'Show Hisnul Muslim', t: 'toggle', d: true, g: 'Features' },
 { k: 'qiblaAuto', l: 'Automatic true north correction', t: 'toggle', d: true, g: 'Features' },
-{ k: 'quranLayout', l: 'Default page layout', t: 'select', d: 'center', g: 'Quran defaults', o: [['center', 'Centred'], ['verse', 'Verse by verse'], ['justify', 'Full width']] },
+{ k: 'quranLayout', l: 'Default page layout', t: 'select', d: 'real', g: 'Quran defaults', o: [['real', 'Real Mushaf pages'], ['center', 'Centred'], ['verse', 'Verse by verse'], ['justify', 'Full width']] },
 { k: 'quranTheme', l: 'Default background', t: 'select', d: 'dark', g: 'Quran defaults', o: [['dark', 'Black'], ['dim', 'Slate'], ['light', 'Light']] }
 ] },
 { id: 'applock', title: 'App Passcode', icon: 'lock', sub: 'Rules for the on-screen passcode clients can set in Settings.', fields: [
