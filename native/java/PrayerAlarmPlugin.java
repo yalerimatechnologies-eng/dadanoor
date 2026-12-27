@@ -246,6 +246,46 @@ public class PrayerAlarmPlugin extends Plugin {
   }
 
   @PluginMethod
+  public void installUpdate(final PluginCall call) {
+    final String address = call.getString("url", "");
+    if (!address.startsWith("https://github.com/yalerimatechnologies-eng/dadanoor/releases/download/")) { call.reject("bad address"); return; }
+    if (!getContext().getPackageManager().canRequestPackageInstalls()) {
+      Intent allow = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+      allow.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      getContext().startActivity(allow);
+      call.reject("PERMISSION");
+      return;
+    }
+    new Thread(() -> {
+      try {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(address).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(30000);
+        if (c.getResponseCode() != 200) throw new Exception("server said " + c.getResponseCode());
+        long total = c.getContentLength(), got = 0;
+        int last = -1, n;
+        java.io.File file = new java.io.File(getContext().getCacheDir(), "update.apk");
+        try (java.io.InputStream in = c.getInputStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+          byte[] buffer = new byte[65536];
+          while ((n = in.read(buffer)) > 0) {
+            out.write(buffer, 0, n);
+            got += n;
+            int percent = total > 0 ? (int) (got * 100 / total) : 0;
+            if (percent != last) { last = percent; JSObject p = new JSObject(); p.put("percent", percent); notifyListeners("updateProgress", p); }
+          }
+        }
+        if (total > 0 && got != total) throw new Exception("download was cut off");
+        Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri, "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(install);
+        call.resolve();
+      } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }).start();
+  }
+
+  @PluginMethod
   public void openAppSettings(PluginCall call) {
     try {
       Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));

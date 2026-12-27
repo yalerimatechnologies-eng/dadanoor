@@ -4,4 +4,4 @@
 - Daily content and Qibla controls in maintenance
 - New download page
 - Maintenance stays signed in until you log out
-- Recitation speed and repeat, saved automatically as you listen
+- Update inside the app and watch the progress

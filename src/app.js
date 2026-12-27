@@ -4344,3 +4344,29 @@ if (DN_PA) window.__dnBuzz = function () { DN_PA.buzz().catch(function () { try 
     h.insertAdjacentHTML('beforeend', '<div id="dn-dua" style="margin-top:.8rem"><h4>DUA OF THE DAY</h4><div dir="rtl" style="font-family:var(--qf);font-size:1.25rem;line-height:2.1;text-align:center">' + dnEsc(duas[dn9Day() % duas.length]) + '</div></div>');
   };
 })();
+
+/* dn-v36: update inside the app with a percentage */
+;(function () {
+  if (!DN_PA) return;
+  let heard = false, busy = false;
+  document.addEventListener('click', async function (e) {
+    const link = e.target.closest && e.target.closest('#dn-appupd a');
+    if (!link) return;
+    e.preventDefault();
+    if (busy) return;
+    busy = true;
+    const href = link.href, say = function (t) { link.textContent = t; };
+    try {
+      say('Starting...');
+      const rel = await dnLatestRel(), apk = rel && (rel.assets || []).filter(function (a) { return a.name === 'dadanoor.apk'; })[0];
+      if (!apk) throw new Error('no file');
+      if (!heard) { heard = true; DN_PA.addListener('updateProgress', function (p) { const b = document.querySelector('#dn-appupd a'); if (b) b.textContent = 'Downloading ' + p.percent + '%'; }); }
+      await DN_PA.installUpdate({ url: apk.browser_download_url });
+      say('Tap to install again');
+    } catch (x) {
+      if (String(x && x.message).indexOf('PERMISSION') >= 0) { say('Allow installs, then tap again'); }
+      else { say('Update'); window.open(href, '_blank'); }
+    }
+    busy = false;
+  }, true);
+})();
