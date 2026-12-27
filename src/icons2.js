@@ -31,7 +31,7 @@ const P = {
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>'
 };
 export function ico(name, size = 18) {
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.2em;flex-shrink:0">' + (P[name] || '') + '</svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.2em;flex-shrink:0;filter:drop-shadow(0 1px 2px rgba(212,175,55,.55))">' + (P[name] || '').replace(/<(circle|rect) /g, '<$1 fill="currentColor" fill-opacity=".16" ') + '</svg>';
 }
 export const KAABA_INNER = '<path d="M8 20 32 10l24 10v28L32 58 8 48z" fill="#141414" stroke="#D4AF37" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 20l24 10 24-10" fill="none" stroke="#D4AF37" stroke-width="2"/><path d="M32 30v28" stroke="#D4AF37" stroke-width="2"/><path d="M8 29l24 10 24-10v5L32 44 8 34z" fill="#D4AF37"/>';
 export function kaaba(size = 28) {

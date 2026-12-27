@@ -28,7 +28,7 @@ function rose() {
   return o;
 }
 function svg() {
-  return '<svg viewBox="0 0 320 332" style="width:min(88vw,360px);height:auto;display:block;margin:0 auto;overflow:visible">' +
+  return '<svg viewBox="0 0 320 332" style="width:min(92vw,400px);filter:drop-shadow(0 0 22px rgba(233,185,20,.35));height:auto;display:block;margin:0 auto;overflow:visible">' +
     '<defs><linearGradient id="cpB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".3" stop-color="#c8962a"/><stop offset=".55" stop-color="#5a3f0b"/><stop offset=".8" stop-color="#e6c768"/><stop offset="1" stop-color="#fff3c4"/></linearGradient>' +
     '<linearGradient id="cpB2" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e8eaf0"/><stop offset=".5" stop-color="#6c7180"/><stop offset="1" stop-color="#f4f5f8"/></linearGradient>' +
     '<radialGradient id="cpF" cx=".5" cy=".38" r=".75"><stop offset="0" stop-color="#2d313c"/><stop offset=".6" stop-color="#12141a"/><stop offset="1" stop-color="#06070a"/></radialGradient>' +
@@ -60,6 +60,20 @@ export function nativeFeed(d) {
   S.nat = d; if (S.manual || !d || typeof d.heading !== 'number') return;
   S.got = true; feed(d.heading);
 }
+export function sunPos(lat, lng, when) {
+  const R = Math.PI / 180, n = when / 86400000 + 2440587.5 - 2451545;
+  const g = (357.528 + 0.9856003 * n) * R, l = (280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * R, e = (23.439 - 0.0000004 * n) * R;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), d = Math.asin(Math.sin(e) * Math.sin(l));
+  const H = (280.46061837 + 360.98564736629 * n + lng) * R - ra, p = lat * R;
+  return { az: (Math.atan2(-Math.sin(H), Math.tan(d) * Math.cos(p) - Math.sin(p) * Math.cos(H)) / R + 360) % 360,
+    alt: Math.asin(Math.sin(p) * Math.sin(d) + Math.cos(p) * Math.cos(d) * Math.cos(H)) / R };
+}
+function sunCard(lat, lng) {
+  const s = sunPos(lat, lng, Date.now()), turn = ((qiblaBearing(lat, lng) - s.az + 540) % 360) - 180;
+  const body = s.alt < 5 || s.alt > 75 ? 'The sun is too low or too high right now. Try again at another time of day.' :
+    'Face the direction of the sun, then turn <b style="color:#e9b914">' + Math.abs(turn).toFixed(0) + '° to the ' + (turn >= 0 ? 'right' : 'left') + '</b>. That is the Qibla.';
+  return '<div class="noor-glass-card"><h3 style="font-size:.95rem;font-weight:900">Check with the sun</h3><p style="font-size:.8rem;margin-top:.4rem">' + body + '</p><p style="font-size:.68rem;color:var(--silver);margin-top:.3rem">Needs no magnet sensor. Calculated at ' + new Date().toLocaleTimeString() + '. Never look straight at the sun; use the direction of your shadow, which points away from it.</p></div>';
+}
 export function renderCompass(c) {
   const s = c.state.settings, b = qiblaBearing(s.lat, s.lng), d = Math.round(dist(s.lat, s.lng));
   S.bearing = b;
@@ -75,7 +89,7 @@ export function renderCompass(c) {
     '<div style="font-size:.74rem;margin-top:.5rem;">' + h(c.state.aladhanStatus || '') + '</div>' +
     '<details style="margin-top:.5rem;"><summary style="font-size:.76rem;font-weight:800;cursor:pointer;">Enter coordinates manually</summary><div style="display:grid;grid-template-columns:1fr 1fr auto;gap:.4rem;margin-top:.5rem;">' +
     '<input id="cp-lat" inputmode="decimal" placeholder="Latitude" style="' + inp + '"><input id="cp-lng" inputmode="decimal" placeholder="Longitude" style="' + inp + '"><button id="cp-save" style="' + BG + 'width:auto;">Save</button></div></details></div>';
-  return '<div style="display:flex;flex-direction:column;gap:1.1rem;">' + loc + '<div class="noor-glass-card" style="text-align:center;">' +
+  return '<div style="display:flex;flex-direction:column;gap:1.1rem;">' + loc + sunCard(Number(s.lat), Number(s.lng)) + '<div class="noor-glass-card" style="text-align:center;">' +
     '<h3 style="font-size:1rem;font-weight:900;margin-bottom:.1rem;">Qibla Compass</h3><div style="font-size:.72rem;color:var(--silver);margin-bottom:.6rem;">' + String(s.locationName).replace(/</g, '&lt;') + '</div>' +
     '<div style="perspective:900px;padding:.4rem 0 .2rem;"><div id="cp-tilt" style="transform-style:preserve-3d;transition:transform .12s linear;">' + svg() + '</div></div>' +
     '<div id="cp-status" style="font-size:.82rem;font-weight:800;margin:.7rem 0 .5rem;min-height:2.4em;">Tap Start Compass, then hold the phone flat.</div>' +
@@ -191,3 +205,5 @@ document.addEventListener('click', (e) => {
   if (o) { const a = parseFloat(o.dataset.cpOff); setOff(a === 0 ? 0 : getOff() + a); const el = document.getElementById('cp-off-val'); if (el) el.textContent = fmtOff(getOff()); }
 });
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'cp-manual') { S.manual = true; S.got = true; S.hd = Number(e.target.value); } });
+
+// dn-v29: sun check and location detail

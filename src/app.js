@@ -3877,7 +3877,13 @@ function dnKm(a, b, c, d) { const r = Math.PI / 180, dp = (c - a) * r, dl = (d -
 function dnGeo(hi) {
 return new Promise(function (res) {
 if (!navigator.geolocation) return res({ err: 'unsupported' });
-navigator.geolocation.getCurrentPosition(function (p) { res({ p: p }); }, function (e) { res({ err: e.code === 1 ? 'denied' : e.code === 2 ? 'unavailable' : 'timeout' }); }, { enableHighAccuracy: !!hi, timeout: 20000, maximumAge: hi ? 0 : 600000 });
+const fail = function (e) { return { err: e.code === 1 ? 'denied' : e.code === 2 ? 'unavailable' : 'timeout' }; };
+if (!hi) { navigator.geolocation.getCurrentPosition(function (p) { res({ p: p }); }, function (e) { res(fail(e)); }, { enableHighAccuracy: false, timeout: 20000, maximumAge: 600000 }); return; }
+// keep the best of several GPS readings for up to 15 seconds
+let best = null, done = false, id = null, timer = null;
+const end = function (err) { if (done) return; done = true; clearTimeout(timer); navigator.geolocation.clearWatch(id); res(best ? { p: best } : fail(err || { code: 3 })); };
+id = navigator.geolocation.watchPosition(function (p) { if (!best || p.coords.accuracy < best.coords.accuracy) best = p; if (best.coords.accuracy <= 15) end(); }, function (e) { if (e.code === 1) end(e); }, { enableHighAccuracy: true, maximumAge: 0 });
+timer = setTimeout(function () { end(); }, 15000);
 });
 }
 async function dnPlace(lat, lng) {
@@ -3885,7 +3891,7 @@ try {
 const c = new AbortController(), to = setTimeout(function () { c.abort(); }, 6000);
 const r = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lng + '&localityLanguage=en', { signal: c.signal });
 clearTimeout(to); if (!r.ok) return '';
-const j = await r.json(); return [j.city || j.locality, j.principalSubdivision, j.countryName].filter(Boolean).join(', ');
+const j = await r.json(); return [j.locality, j.city, j.principalSubdivision, j.countryName].filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(', ');
 } catch (e) { return ''; }
 }
 async function dnLocate(manual) {
