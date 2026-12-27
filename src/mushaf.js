@@ -112,6 +112,10 @@ function player(pr) {
   return '<div class="noor-glass-card"><div style="font-weight:900;font-size:.9rem;margin-bottom:.4rem">' + ico('volume', 16) + ' Listen to the recitation</div>' +
     '<select id="mf-reciter" style="width:100%;padding:.65rem;border-radius:.8rem;background:#111;color:#fff;border:1px solid rgba(192,192,192,0.4)">' + RECS.map(([id, n]) => '<option value="' + id + '"' + (pr.reciter === id ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
     '<div style="display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:.4rem;margin-top:.5rem">' + btn('data-mf-step="-1"', ico('chevL', 14)) + btn('data-mf-pp', playing ? 'Pause' : ico('play', 14) + ' Play', true) + btn('data-mf-step="1"', ico('chevR', 14)) + btn('id="mf-stop"', ico('stop', 14)) + '</div>' +
+    '<div style="font-size:.72rem;font-weight:800;margin-top:.6rem">Speed</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem">' + [0.5, 0.75, 1, 1.25, 1.5].map(v => btn('data-mf-rate="' + v + '"', v + 'x', (pr.rate || 1) === v)).join('') + '</div>' +
+    '<div style="font-size:.72rem;font-weight:800;margin-top:.5rem">Repeat each verse</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem">' + [[1, 'Off'], [3, '3 times'], [5, '5 times'], [99, 'Non-stop']].map(v => btn('data-mf-rv="' + v[0] + '"', v[1], (pr.rv || 1) === v[0])).join('') + '</div>' +
+    '<div style="display:grid;margin-top:.4rem">' + btn('data-mf-rp', 'Repeat this page: ' + (pr.rp ? 'On' : 'Off'), pr.rp) + '</div>' +
+    (M.playing && M.gmap && M.gmap[M.playing] ? '<div dir="rtl" style="font-family:var(--qf);font-size:1.4rem;line-height:2.2;text-align:center;margin-top:.5rem;padding:.4rem;border-radius:.8rem;border:1px solid var(--red)">' + esc(M.data.p[M.gmap[M.playing][0] - 1][M.gmap[M.playing][1]][3]) + '</div>' : '') +
     '<div style="display:grid;gap:.4rem;margin-top:.5rem">' + btn('data-mf-surah', 'Save this surah for offline') + btn('data-mf-all', 'Save this reciter for offline (large, use Wi-Fi)') + '</div>' +
     '<div id="mf-status" style="font-size:.72rem;color:var(--silver);margin-top:.5rem">' + esc(M.status || 'Press Play to hear this page. Needs internet unless saved offline.') + '</div></div>';
 }
@@ -194,6 +198,30 @@ function goPage(p) {
 }
 function stopA() { if (M.audio) { try { M.audio.onended = null; M.audio.onerror = null; M.audio.onplaying = null; M.audio.onpause = null; M.audio.pause(); } catch (e) {} M.audio = null; } M.playing = null; }
 function status(m) { M.status = m; const e = document.getElementById('mf-status'); if (e) e.textContent = m; }
+// dn-v35: speed, repeat, follow and automatic saving
+let keeping = 0;
+// quietly save what is being heard, then the rest of that surah
+async function keep(g, rec) {
+  if ((window.__DNC || {}).autoSaveAudio === false) return;
+  const run = ++keeping;
+  try {
+    const c = await caches.open('dn-qaudio'), s = M.data.p[M.gmap[g][0] - 1][M.gmap[g][1]][0];
+    for (let n = g; n <= 6236 && run === keeping; n++) {
+      const pos = M.gmap[n]; if (M.data.p[pos[0] - 1][pos[1]][0] !== s) break;
+      const u = 'https://cdn.islamic.network/quran/audio/64/' + rec + '/' + n + '.mp3';
+      if (!(await c.match(u))) { const r = await fetch(u); if (!r.ok) break; await c.put(u, r); }
+    }
+  } catch (e) {}
+}
+// what to play when a verse finishes
+function nextVerse(g) {
+  const pr = pref(), want = pr.rv || 1;
+  if (M.repG !== g) { M.repG = g; M.repN = 1; }
+  if (want === 99 || M.repN < want) { M.repN++; return g; }
+  const page = M.gmap[g][0], nx = M.gmap[g + 1];
+  if (pr.rp && (!nx || nx[0] !== page)) return M.data.p[page - 1][0][2];
+  return g < 6236 ? g + 1 : null;
+}
 function playG(g, high) {
   stopA();
   const pos = M.gmap && M.gmap[g]; if (!pos) return;
@@ -205,9 +233,9 @@ function playG(g, high) {
   const label = (t) => { const b = document.querySelector('[data-mf-pp]'); if (b) b.textContent = t; };
   a.onplaying = () => { status('Playing ' + name); label('Pause'); };
   a.onpause = () => label('Play');
-  a.onended = () => { if (g < 6236) playG(g + 1); else stopA(); };
+  a.onended = () => { const n = nextVerse(g); if (n == null) stopA(); else playG(n); };
   a.onerror = () => { if (!high) { playG(g, true); return; } stopA(); status('This recitation could not load. Check your internet or choose another reciter.'); };
-  srcFor(url).then((u) => { if (M.audio === a) { a.src = u; a.play().catch(() => status('Tap Play again to start the sound.')); } });
+  srcFor(url).then((u) => { if (M.audio === a) { a.src = u; a.preservesPitch = true; a.defaultPlaybackRate = a.playbackRate = pref().rate || 1; keep(g, pr.reciter); a.play().catch(() => status('Tap Play again to start the sound.')); } });
   if (M.rr) M.rr();
   setTimeout(() => { const el = document.querySelector('.mf-v.on'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 80);
 }
@@ -230,6 +258,9 @@ document.addEventListener('click', (e) => {
   if (q('[data-mf-tr]')) { setPref({ tr: !pref().tr }); M.rr(); return; }
   const v = q('[data-mf-v]'); if (v) { const g = parseInt(v.dataset.mfV, 10); M.sel = M.sel === g ? null : g; M.rr(); return; }
   if (q('[data-mf-zoom]')) { M.zoom = !M.zoom; M.rr(); return; }
+  const rt = q('[data-mf-rate]'); if (rt) { setPref({ rate: Number(rt.dataset.mfRate) }); if (M.audio) M.audio.defaultPlaybackRate = M.audio.playbackRate = Number(rt.dataset.mfRate); M.rr(); return; }
+  const rv = q('[data-mf-rv]'); if (rv) { setPref({ rv: Number(rv.dataset.mfRv) }); M.repG = null; M.rr(); return; }
+  if (q('[data-mf-rp]')) { setPref({ rp: !pref().rp }); M.rr(); return; }
   if (q('[data-mf-surah]')) { saveAll(M.data.p[pref().page - 1][0][0]); return; }
   if (q('[data-mf-all]')) { saveAll(); return; }
   const first = () => M.data.p[pref().page - 1][0][2];
