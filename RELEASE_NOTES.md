@@ -1,0 +1,4 @@
+- Real Quran pages, readable offline in the Android app
+- Clearer Quran text and recitation player
+- Better Qibla compass with vibration
+- Hisnul Muslim, fingerprint unlock and lock on exit

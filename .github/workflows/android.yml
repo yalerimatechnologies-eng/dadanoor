@@ -110,5 +110,5 @@ jobs:
           "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.yalerima.dadanoor'"
           CERT=$(grep -m1 'certificate SHA-256 digest' cert.txt | sed 's/.*: //')
           cp "$APK" dadanoor.apk
-          { echo "${NOTES:-Improvements and fixes.}"; echo; echo "Version code: ${{ github.run_number }}"; echo "Certificate SHA-256: $CERT"; } > notes.txt
+          { echo "${NOTES:-$(cat RELEASE_NOTES.md 2>/dev/null || echo Improvements and fixes.)}"; echo; echo "Version code: ${{ github.run_number }}"; echo "Certificate SHA-256: $CERT"; } > notes.txt
           gh release create "$TAG" dadanoor.apk --latest --title "DADA NOOR $VER" --notes-file notes.txt

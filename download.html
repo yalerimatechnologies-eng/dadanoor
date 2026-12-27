@@ -55,7 +55,7 @@ if (rel && asset && cfg.androidDownload !== false) {
   $('ver').textContent = ver;
   $('dt').textContent = new Date(rel.published_at).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
   $('sz').textContent = (asset.size / 1048576).toFixed(1) + ' MB';
-  const notes = cfg.releaseNotes || String(rel.body || '').split('\n').filter((l) => !/^(Version code|Certificate SHA-256):/.test(l)).join('\n').trim();
+  const notes = String(rel.body || '').split('\n').filter((l) => !/^(Version code|Certificate SHA-256):/.test(l)).join('\n').trim() || cfg.releaseNotes;
   if (notes) { $('notes').style.display = 'block'; $('notesT').textContent = notes; }
   isUpdate = !!from && vc(ver, from) > 0;
   if (isUpdate) { $('upd').style.display = 'block'; $('upd').textContent = 'New version ' + ver + ' is ready. You have ' + from + '. Tap Update to install it. Your data stays safe.'; }
@@ -81,4 +81,20 @@ if (ios) {
   if ((st === 'testflight' || st === 'store') && /^https:\/\//.test(cfg.iosUrl || '')) { b.href = cfg.iosUrl; b.className = 'btn'; b.textContent = st === 'store' ? 'Open in the App Store' : 'Join on TestFlight'; $('iosT').textContent = 'DADA NOOR for iPhone.'; }
   else $('iosT').textContent = 'The iPhone app is coming soon. Until then, open dada-noor.web.app in Safari, tap Share, then Add to Home Screen.';
 }
+</script><script>
+/* dn-auto-release: reload when GitHub has a newer release */
+(function () {
+  var last = 0;
+  function check() {
+    var shown = document.getElementById('ver').textContent;
+    if (document.visibilityState !== 'visible' || shown === '-' || Date.now() - last < 120000 || document.getElementById('ov').classList.contains('on')) return;
+    last = Date.now();
+    fetch('https://api.github.com/repos/yalerimatechnologies-eng/dadanoor/releases/latest', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && String(j.tag_name).replace(/^v/, '').replace(/-.*$/, '') !== shown) location.reload(); })
+      .catch(function () {});
+  }
+  setInterval(check, 300000);
+  document.addEventListener('visibilitychange', check);
+})();
 </script></body></html>
