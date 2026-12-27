@@ -40,7 +40,7 @@ DN_SCHEMA.forEach(function (s) {
 });
 const NAVG = [['Dashboard', ['overview']], ['Planned Features', PLAN.map(function (p) { return p.id; })], ['Look & Feel', ['brand', 'colors', 'type', 'type2', 'shape', 'effects', 'panels', 'controls']],
   ['Home & Menus', ['widgets', 'tiles', 'hero', 'tiles2', 'nav2', 'notifbar']], ['Screens', ['login', 'content', 'labels', 'dialogs', 'overlays', 'reports', 'adminlook']],
-  ['Behaviour', ['fingerprint', 'dnfeatures', 'notify', 'accounts', 'maint', 'updates']], ['People & Data', ['clients', 'messages', 'audit']], ['System', ['css', 'history', 'security', 'health']]];
+  ['Behaviour', ['daily', 'fingerprint', 'dnfeatures', 'notify', 'accounts', 'maint', 'updates']], ['People & Data', ['clients', 'messages', 'audit']], ['System', ['css', 'history', 'security', 'health']]];
 function modCount(p) { if (!p.s) return 0; return p.s.fields.filter(function (f) { return S.cfg[f.k] !== undefined && S.cfg[f.k] !== DEF[f.k]; }).length; }
 function pageHit(p, q) { return !q || p.t.toLowerCase().indexOf(q) >= 0 || (p.s && p.s.fields.some(function (f) { return f.l.toLowerCase().indexOf(q) >= 0; })); }
 function enhanceNav(active) {
@@ -315,7 +315,8 @@ function shell() {
 async function start() { skel(); sb = await MFA.client(); await loadCfg(); shell(); route(); }
 async function boot() {
   $('#app').innerHTML = '<div class="lg"><div id="gate" style="width:100%;max-width:440px"></div></div>';
-  if (sessionStorage.getItem('dn_mm_ok') === '1') { try { const st = await MFA.status(ADMIN_EMAIL); if (st.stage === 'ok') return start(); } catch (e) {} }
+  /* dn-v33: a verified session stays signed in until Log out */
+  try { const st = await MFA.status(ADMIN_EMAIL); if (st.stage === 'ok') return start(); } catch (e) {}
   MFA.mountGate($('#gate'), { email: ADMIN_EMAIL, brand: 'DADA NOOR MAINTENANCE', redirect: location.origin + '/maintenance.html', onOk: function () { sessionStorage.setItem('dn_mm_ok', '1'); start(); } });
 }
 boot();

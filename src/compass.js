@@ -69,6 +69,7 @@ export function sunPos(lat, lng, when) {
     alt: Math.asin(Math.sin(p) * Math.sin(d) + Math.cos(p) * Math.cos(d) * Math.cos(H)) / R };
 }
 function sunCard(lat, lng) {
+  if ((window.__DNC || {}).sunCheck === false) return '';
   const s = sunPos(lat, lng, Date.now()), turn = ((qiblaBearing(lat, lng) - s.az + 540) % 360) - 180;
   const body = s.alt < 5 || s.alt > 75 ? 'The sun is too low or too high right now. Try again at another time of day.' :
     'Face the direction of the sun, then turn <b style="color:#e9b914">' + Math.abs(turn).toFixed(0) + '° to the ' + (turn >= 0 ? 'right' : 'left') + '</b>. That is the Qibla.';
@@ -153,7 +154,7 @@ function paint() {
     const st = document.getElementById('cp-status'), ring = document.getElementById('cp-ring');
     if (ring) ring.setAttribute('stroke', face ? '#1fb868' : '#D4AF37');
     if (st) st.textContent = weak ? 'Low sensor accuracy. Move the phone in a figure 8, away from metal and magnets.' : tilted ? 'Hold the phone flat for an accurate reading.' : face ? '✅ QIBLA FOUND. You are facing the Qibla.' : 'Turn ' + (ang > 0 ? 'right ' : 'left ') + Math.round(a) + '\u00b0 until the Kaaba reaches the red marker.';
-    if (face && !hiOn) { try { if (window.__dnBuzz) window.__dnBuzz(); else if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 400]); } catch {} }
+    if (face && !hiOn) { try { if ((window.__DNC || {}).qiblaVibrate === false) {} else if (window.__dnBuzz) window.__dnBuzz(); else if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 400]); } catch {} }
     hiOn = face;
   }
   return true;

@@ -1,5 +1,6 @@
-- Real Quran pages, readable offline in the Android app
-- Clearer Quran text and recitation player
-- Better Qibla compass with vibration
-- Hisnul Muslim, fingerprint unlock and lock on exit
+- A new verse and dua every day
+- Smaller download
 - Faster response when you tap
+- Daily content and Qibla controls in maintenance
+- New download page
+- Maintenance stays signed in until you log out

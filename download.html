@@ -14,6 +14,27 @@ h2{font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:#FFD700;
 .ov{display:none;position:fixed;inset:0;z-index:50;align-items:center;justify-content:center;padding:16px;background:rgba(5,5,8,.8);backdrop-filter:blur(8px)}.ov.on{display:flex}
 .cd{width:100%;max-width:440px;max-height:92vh;overflow:auto;border-radius:30px;padding:22px;background:rgba(14,16,28,.98);border:1px solid rgba(255,255,255,.3)}
 .cd h3{font-size:1.05rem;margin-bottom:.8rem;text-align:center}.cd h4{font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:#FFD700;margin:.9rem 0 .3rem}
+
+/* dn-showcase */
+body{background:radial-gradient(ellipse at 50% -10%,#1d5a46 0,transparent 55%),radial-gradient(circle at 100% 60%,rgba(212,175,55,.22),transparent 45%),#050b09;overflow-x:hidden}
+.c{background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.02)),#0b1512;border:1px solid rgba(212,175,55,.4)}
+.h img{box-shadow:0 0 0 4px rgba(212,175,55,.5),0 0 50px rgba(212,175,55,.45)}
+h1{font-size:2.3rem;letter-spacing:.06em;background:linear-gradient(90deg,#fff3c0,#d4af37,#fff3c0);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{color:#e8c766}.btn{background:linear-gradient(135deg,#ffe58a,#d4a017);color:#1b1400;box-shadow:0 12px 30px rgba(212,160,23,.4)}.btn.alt,.btn.off{color:#fff}
+.g div{border:1px solid rgba(212,175,55,.3)}.g b{color:#ffe58a}
+.demo{text-align:center;overflow:hidden}.stage{position:relative;height:540px;margin-top:8px}
+.ph{position:absolute;left:50%;top:6px;width:250px;height:516px;margin-left:-125px;border-radius:40px;padding:9px;background:linear-gradient(150deg,#e9ecf2,#5a606c 40%,#15171c);box-shadow:0 30px 60px rgba(0,0,0,.6)}
+.ph.back{transform:translateX(-105px) rotate(-10deg) scale(.82);opacity:.55}
+.scr{position:relative;width:100%;height:100%;border-radius:32px;overflow:hidden;background:#06070b}
+.scr img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.run img{opacity:0;animation:slide 16s infinite}.run img:nth-child(2){animation-delay:4s}.run img:nth-child(3){animation-delay:8s}.run img:nth-child(4){animation-delay:12s}
+@keyframes slide{0%{opacity:0;transform:translateX(30px) scale(1)}3%{opacity:1;transform:none}24%{opacity:1;transform:scale(1.04)}28%,100%{opacity:0}}
+.tap{position:absolute;bottom:14px;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:rgba(255,255,255,.55);animation:tap 16s infinite,ping 4s infinite}
+@keyframes tap{0%,22%{left:70%}25%,47%{left:50%}50%,72%{left:30%}75%,97%{left:50%}100%{left:50%}}
+@keyframes ping{0%,84%{opacity:0;transform:scale(.4)}92%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.6)}}
+.caps{position:relative;height:2.6rem}.caps span{position:absolute;inset:0;opacity:0;animation:slide 16s infinite;font-weight:700;color:#ffe58a}
+.caps span:nth-child(2){animation-delay:4s}.caps span:nth-child(3){animation-delay:8s}.caps span:nth-child(4){animation-delay:12s}
+@media (prefers-reduced-motion:reduce){.run img,.caps span,.tap{animation:none}.run img:first-child,.caps span:first-child{opacity:1}}
 </style></head><body><div class="w">
 <div class="ban" id="ban"></div>
 <div class="c h"><img src="./public/icon-round-512.png" alt="DADA NOOR"><h1>DADA NOOR</h1>
@@ -22,6 +43,7 @@ h2{font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:#FFD700;
 <a class="btn off" id="btn" href="#">Checking latest version...</a>
 <div class="g"><div>Version<b id="ver">-</b></div><div>Released<b id="dt">-</b></div><div>Size<b id="sz">-</b></div></div>
 <p class="s" style="margin-top:.8rem;font-size:.78rem" id="os">Supports Android 10 and newer.</p></div>
+<div class="c demo"><h2>See the app in action</h2><div class="stage" aria-label="Preview of the app"><div class="ph back"><div class="scr"><img src="./public/shots/qibla.jpg" alt=""></div></div><div class="ph"><div class="scr run"><img src="./public/shots/quran.jpg" alt="Quran screen of DADA NOOR"><img src="./public/shots/qibla.jpg" alt="Qibla screen of DADA NOOR"><img src="./public/shots/azkar.jpg" alt="Azkar screen of DADA NOOR"><img src="./public/shots/settings.jpg" alt="Settings screen of DADA NOOR"><i class="tap"></i></div></div></div><div class="caps"><span>Read the Holy Quran</span><span>Find the Qibla</span><span>Hisnul Muslim with counter</span><span>Make reading your own</span></div></div>
 <div class="c" id="ios" style="display:none"><h2>iPhone</h2><p class="s" id="iosT"></p><a class="btn off" id="iosB" href="#">Coming soon</a></div>
 <div class="c" id="notes" style="display:none"><h2>What is new</h2><p class="s" id="notesT" style="white-space:pre-wrap"></p></div>
 <div class="c"><h2>Why install the app</h2><ul><li>Adhan and reminders ring even when the app is closed</li><li>Opens faster and works without internet</li><li>Your account and data stay the same as on the website</li></ul></div>

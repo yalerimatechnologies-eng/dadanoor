@@ -119,7 +119,7 @@ const REMOTE = 'https://files.quran.app/hafs/madani/width_1024/page';
 function realPage(pg) {
   const n = String(pg).padStart(3, '0');
   return '<div id="mf-page" style="background:#fdf8ec;border:3px double #b8912f;border-radius:.9rem;padding:.3rem;margin:0 -.7rem;overflow-x:auto">' +
-    '<img alt="Mushaf page ' + pg + '" src="./public/mushaf/page' + n + '.png" style="display:block;width:' + (M.zoom ? 170 : 100) + '%;max-width:none" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=\'' + REMOTE + n + '.png\'}else{this.alt=\'This page needs internet in the browser. The Android app has it offline.\';this.style.color=\'#000\'}">' +
+    '<img alt="Mushaf page ' + pg + '" src="./public/mushaf/page' + n + '.webp" style="display:block;width:' + (M.zoom ? 170 : 100) + '%;max-width:none" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=\'' + REMOTE + n + '.png\'}else{this.alt=\'This page needs internet in the browser. The Android app has it offline.\';this.style.color=\'#000\'}">' +
     '</div>' + btn('data-mf-zoom', M.zoom ? 'Fit page' : 'Zoom in');
 }
 let bulk = null;

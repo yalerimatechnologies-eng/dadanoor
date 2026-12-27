@@ -25,6 +25,7 @@ jobs:
         run: |
           npm init -y
           npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          mkdir -p www && echo '<!doctype html><title>DN Maintenance</title>' > www/index.html
           npx cap add android && npx cap sync android
           R=android/app/src/main/res
           rm -rf $R/mipmap-anydpi-v26

@@ -37,6 +37,13 @@ jobs:
         run: node scripts/build-www.mjs
       - name: Bundle the 604 Mushaf pages for offline reading
         run: python3 scripts/get-mushaf.py
+      - name: Shrink the Mushaf pages
+        run: |
+          sudo apt-get install -y webp
+          cd www/public/mushaf
+          du -sh .
+          for f in *.png; do cwebp -quiet -resize 860 0 -q 60 -alpha_q 80 "$f" -o "${f%.png}.webp"; rm "$f"; done
+          du -sh .
       - name: Create Android project
         run: npx cap add android && npx cap sync android
       - name: Configure Maven Central mirror

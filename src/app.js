@@ -4310,3 +4310,37 @@ if (DN_PA) window.__dnBuzz = function () { DN_PA.buzz().catch(function () { try 
     } catch (e) { }
   };
 })();
+
+/* dn-v32: a different verse and hadith every day, controlled from maintenance */
+;(function () {
+  const cfg = function () { return window.__DNC || {}; };
+  const auto = function (k) { return cfg().dailyAuto !== false && !String(cfg()[k] || '').trim(); };
+  const gcd = function (x, y) { return y ? gcd(y, x % y) : x; };
+  let pool = null;
+  const verse0 = dnVerseToday;
+  dnVerseToday = function () {
+    if (!auto('verseList') || !dnQd || !dnQtr) return verse0();
+    if (!pool) {
+      pool = [];
+      dnQd.p.forEach(function (pg) { pg.forEach(function (v) { const en = dnQtr[v[0] - 1][6][v[1] - 1] || ''; if (en.length >= 60 && en.length <= 260) pool.push([v, en]); }); });
+    }
+    if (!pool.length) return verse0();
+    let step = 2971; while (gcd(step, pool.length) > 1) step++;
+    const p = pool[(dn9Day() * step) % pool.length], v = p[0];
+    return { s: v[0], n: v[1], name: dnQd.sn[v[0] - 1][2], en: p[1], ar: String(v[3]).replace(/[\u06D6-\u06DE\u06E9]/g, '').replace(/ {2,}/g, ' ').trim() };
+  };
+  fetch('./public/daily/hadith.json').then(function (r) { return r.json(); }).then(function (list) {
+    if (!Array.isArray(list) || list.length < 366) return;
+    DN_ORIG.arr.hadithList = list.slice();
+    if (auto('hadithList')) { DN_HAD.splice.apply(DN_HAD, [0, DN_HAD.length].concat(list)); try { dnHubPaint(); } catch (e) { } }
+  }).catch(function () { });
+  let duas = null;
+  fetch('./public/azkar/hisn.json').then(function (r) { return r.json(); }).then(function (j) { duas = []; j.forEach(function (c) { c.i.forEach(function (x) { duas.push(x[0]); }); }); }).catch(function () { });
+  const paint0 = dnHubPaint;
+  dnHubPaint = function () {
+    paint0.apply(this, arguments);
+    const h = document.getElementById('dn-hub');
+    if (!h || dnHubK !== 'dhikr' || !duas || cfg().duaDaily === false || h.querySelector('#dn-dua')) return;
+    h.insertAdjacentHTML('beforeend', '<div id="dn-dua" style="margin-top:.8rem"><h4>DUA OF THE DAY</h4><div dir="rtl" style="font-family:var(--qf);font-size:1.25rem;line-height:2.1;text-align:center">' + dnEsc(duas[dn9Day() % duas.length]) + '</div></div>');
+  };
+})();
