@@ -2,3 +2,4 @@
 - Clearer Quran text and recitation player
 - Better Qibla compass with vibration
 - Hisnul Muslim, fingerprint unlock and lock on exit
+- Faster response when you tap

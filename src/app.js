@@ -4273,3 +4273,40 @@ document.head.appendChild(s);
 
 /* dn-v30: native vibration when the Qibla is found */
 if (DN_PA) window.__dnBuzz = function () { DN_PA.buzz().catch(function () { try { navigator.vibrate([250, 100, 250]); } catch (e) { } }); };
+
+/* dn-v31: faster taps */
+;(function () {
+  const s = document.createElement('style');
+  // blur and long transitions are costly on phones; taps answer at once
+  s.textContent = '*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}' +
+    'button,a,[data-tab],.dn-go,.dn-cm-row{touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .05s,opacity .05s!important}' +
+    'button:active,a:active,[data-tab]:active,.dn-go:active,.dn-cm-row:active{transform:scale(.95);opacity:.75}' +
+    '.dn-hero::after{animation:none!important;display:none}';
+  document.head.appendChild(s);
+  document.addEventListener('pointerdown', function (e) {
+    const p = e.target.closest && e.target.closest('.nav-pill[data-tab]'); if (!p) return;
+    p.parentElement.querySelectorAll('.nav-pill').forEach(function (b) { b.classList.toggle('active', b === p); });
+  }, { passive: true, capture: true });
+  // measure how long each screen takes to appear on this phone
+  const KEY = 'dn_speed';
+  document.addEventListener('click', function (e) {
+    const t = e.target.closest && e.target.closest('[data-tab]'); if (!t) return;
+    const tab = t.dataset.tab, t0 = performance.now();
+    requestAnimationFrame(function () { setTimeout(function () { const m = dnJ(KEY, {}); m[tab] = Math.round(performance.now() - t0); dnW(KEY, m); }, 0); });
+  }, true);
+  let warmed = false;
+  const render0 = render;
+  render = function () {
+    render0();
+    try {
+      if (!state.isAuthenticated) return;
+      if (!warmed) { warmed = true; setTimeout(function () { MS.preload(); AZ.preload(); }, 1200); }
+      const col = document.querySelector('main > div');
+      if (state.dashTab === 'settings' && col && !document.getElementById('dn-speed')) {
+        const m = dnJ(KEY, {}), el = document.createElement('div'); el.id = 'dn-speed'; el.className = 'noor-glass-card';
+        el.innerHTML = '<div style="font-weight:900">Screen speed on this phone</div><p style="font-size:.74rem;margin-top:.3rem">' + (Object.keys(m).map(function (k) { return dnEsc(k) + ': ' + Number(m[k]) + ' ms'; }).join(' · ') || 'Open a few screens, then come back.') + '</p>';
+        col.appendChild(el);
+      }
+    } catch (e) { }
+  };
+})();

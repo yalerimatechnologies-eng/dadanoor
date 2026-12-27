@@ -66,6 +66,7 @@ function tload() {
 }
 const trText = (s, n) => (M.tr && M.tr[s - 1] && M.tr[s - 1][6][n - 1]) || '';
 
+export function preload() { load(() => {}); }
 export function render(ctx, rr) {
   M.rr = rr; load(rr);
   if (M.err) return null;

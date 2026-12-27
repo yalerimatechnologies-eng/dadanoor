@@ -35,6 +35,7 @@ export function render(rr) {
     '<button class="az-tap' + (done >= it[1] ? ' done' : '') + '" data-az-tap>' + done + ' / ' + it[1] + '</button>' +
     '<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:.6rem;align-items:center"><button data-az-nav="-1">Previous</button><small>' + (Z.page + 1) + ' of ' + c.i.length + '</small><button data-az-nav="1">Next</button></div></div>';
 }
+export function preload() { load(); }
 export function back() { if (Z.cat < 0) return false; Z.cat = -1; return true; }
 export function tile() {
   const g = document.querySelector('.dn-tiles > div'); if (!g || g.querySelector('[data-tab="azkar"]')) return;
