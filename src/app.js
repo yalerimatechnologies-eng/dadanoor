@@ -4209,7 +4209,9 @@ document.head.appendChild(s);
     b.style.cssText = 'display:block;margin:.8rem auto 0;padding:.7rem 1.4rem;border-radius:2rem;border:1px solid #D4AF37;background:transparent;color:#D4AF37;font-weight:800';
     b.onclick = function () { unlock(pad); };
     (pad.querySelector('.dn-kp-c') || pad).appendChild(b);
-    setTimeout(function () { unlock(pad); }, 350);
+    const go = function () { setTimeout(function () { unlock(pad); }, 350); };
+    if (document.visibilityState === 'visible') go();
+    else document.addEventListener('visibilitychange', function back() { if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', back); go(); });
   }).observe(document.body, { childList: true });
   let declFor = '';
   const render0 = render;
@@ -4246,4 +4248,19 @@ document.head.appendChild(s);
       DN_PA.headingStart().catch(function () { const el = document.getElementById('cp-status'); if (el) el.textContent = 'This phone has no compass sensor.'; });
     } catch (e) { }
   };
+})();
+
+/* dn-v28: lock on exit */
+;(function () {
+  let picking = 0;
+  // choosing a photo or file also hides the app: do not lock for that
+  document.addEventListener('click', function (e) { if (e.target && e.target.type === 'file') picking = Date.now(); }, true);
+  const click0 = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () { if (this.type === 'file') picking = Date.now(); return click0.apply(this, arguments); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'hidden') { picking = 0; return; }
+    if ((window.__DNC || {}).lockOnExit === false || Date.now() - picking < 120000) return;
+    if (!state.isAuthenticated || !state.activeUser || !dnPRec(state.activeUser)) return;
+    dnUnlocked = false; dnHold(true); dnLockCheck();
+  });
 })();

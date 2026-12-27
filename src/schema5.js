@@ -1,6 +1,7 @@
 const f = (k, l, t, d, x) => Object.assign({ k: k, l: l, t: t, d: d }, x || {});
 export const PASSLOC = [
 { id: 'fingerprint', title: 'Fingerprint Security', icon: 'shield', sub: 'Strict fingerprint unlock in the Android app. Strong sensors only, and a new fingerprint on the phone switches it off.', fields: [
+{ k: 'lockOnExit', l: 'Lock as soon as the app is left', t: 'toggle', d: true, g: 'App lock' },
 { k: 'bioEnabled', l: 'Allow fingerprint unlock', t: 'toggle', d: true, g: 'Fingerprint' },
 { k: 'bioMaint', l: 'Fingerprint under maintenance (passcode only)', t: 'toggle', d: false, g: 'Fingerprint' },
 { k: 'bioTries', l: 'Failed scans before passcode is required', t: 'number', d: 3, g: 'Strictness', mn: 1, mx: 5 },
