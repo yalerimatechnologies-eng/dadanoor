@@ -34,6 +34,9 @@ jobs:
             convert icon.png -resize ${2}x${2} $R/mipmap-$1/ic_launcher.png
             cp $R/mipmap-$1/ic_launcher.png $R/mipmap-$1/ic_launcher_round.png
           done
+          for f in $R/drawable*/splash.png; do
+            convert "$f" -fill '#222630' -colorize 100 \( icon.png -resize 40% \) -gravity center -composite "$f"
+          done
           python3 - <<'INNER'
           from pathlib import Path
           for p in Path("android").rglob("*.gradle"):

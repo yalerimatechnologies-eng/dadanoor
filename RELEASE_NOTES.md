@@ -4,4 +4,3 @@
 - Daily content and Qibla controls in maintenance
 - New download page
 - Maintenance stays signed in until you log out
-- Update inside the app and watch the progress

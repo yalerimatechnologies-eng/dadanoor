@@ -292,7 +292,7 @@ async function route() {
   markDirty();
 }
 function shell() {
-  $('#app').innerHTML = '<div class="sh"><aside id="sd" class="sd"><div class="sb"><img src="../public/icon-192.png" alt=""><div><b>DADA NOOR</b><small>Maintenance</small></div></div><nav id="nv">' + PAGES.map(function (p) { return '<a href="#/' + p.id + '" data-p="' + p.id + '">' + ic(p.i, 18) + '<span>' + esc(p.t) + '</span></a>'; }).join('') + '</nav><div class="sf"><div>' + esc(ADMIN_EMAIL) + '</div><button class="b g" id="lo">Sign out</button></div></aside><div class="mn"><header class="tp"><button class="mb" id="mb">' + ic('menu', 22) + '</button><h2 id="pt"></h2><a class="vs" href="../" target="_blank">Open app</a></header><main id="main"></main></div><div id="db" class="db" hidden></div></div>';
+  $('#app').innerHTML = '<div class="sh"><aside id="sd" class="sd"><div class="sb"><img src="maintenance/logo.png" alt=""><div><b>DADA NOOR</b><small>Maintenance</small></div></div><nav id="nv">' + PAGES.map(function (p) { return '<a href="#/' + p.id + '" data-p="' + p.id + '">' + ic(p.i, 18) + '<span>' + esc(p.t) + '</span></a>'; }).join('') + '</nav><div class="sf"><div>' + esc(ADMIN_EMAIL) + '</div><button class="b g" id="lo">Sign out</button></div></aside><div class="mn"><header class="tp"><button class="mb" id="mb">' + ic('menu', 22) + '</button><h2 id="pt"></h2><a class="vs" href="../" target="_blank">Open app</a></header><main id="main"></main></div><div id="db" class="db" hidden></div></div>';
   $('#mb').onclick = function () { $('#sd').classList.toggle('open'); };
   $('#lo').onclick = async function () { await MFA.signOut(); sessionStorage.removeItem('dn_mm_ok'); location.reload(); };
   const main = $('#main');
