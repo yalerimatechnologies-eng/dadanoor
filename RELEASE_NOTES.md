@@ -4,3 +4,4 @@
 - Daily content and Qibla controls in maintenance
 - New download page
 - Maintenance stays signed in until you log out
+- New download page showing phone and computer views

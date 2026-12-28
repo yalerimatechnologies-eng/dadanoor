@@ -4370,3 +4370,6 @@ if (DN_PA) window.__dnBuzz = function () { DN_PA.buzz().catch(function () { try 
     busy = false;
   }, true);
 })();
+
+/* dn-v38: readable buttons on light themes */
+;(function () { const s = document.createElement('style'); s.textContent = 'div:has(>[data-mf-view="index"]),div:has(>[data-mf-lay="real"]):not(.noor-glass-card){background:#0b0d11;padding:.4rem;border-radius:1rem}.az{background:#07110e;padding:.6rem;border-radius:1.4rem}'; document.head.appendChild(s); })();
