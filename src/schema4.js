@@ -1,3 +1,4 @@
+import { kindOf } from './fxkinds.js';
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const SETS = [
   ['worship', 'Worship and Prayer', 'clock', 'Prayer features clients are likely to ask for.', ['Missed prayer tracker', 'Sunnah prayers reminder', 'Prayer streak badges', 'Jumuah checklist', 'Taraweeh tracker', 'Tahajjud challenge', 'Congregation prayer log', 'Prayer time home widget', 'Eid prayer times', 'Travel (Qasr) mode']],
@@ -18,6 +19,11 @@ const SETS = [
   ['ops', 'Operations and Support', 'shield', 'Running the service.', ['Help centre', 'Contact support form', 'Feedback and ratings', 'Bug report with logs', 'Status page', 'Announcement templates', 'Scheduled announcements', 'Sub-administrator roles', 'Content moderation', 'Maintenance window calendar']]
 ];
 export const PLAN = SETS.map(function (s) {
-  return { id: 'plan_' + s[0], title: s[1], icon: s[2], sub: s[3] + (['platform', 'ops', 'commerce'].indexOf(s[0]) >= 0 ? ' These are internal and are never shown to clients.' : ' Switch on to show it to clients under Home > More features. Items still in preparation show a short notice only.'),
-    fields: s[4].map(function (l) { return { k: 'pf_' + s[0] + '_' + slug(l), l: l, t: 'toggle', d: false, g: 'Planned' }; }) };
+  return { id: 'plan_' + s[0], title: s[1], icon: s[2], sub: s[3] + ' Switch on to show it to clients under Home > More features. Where there is a content box, type what clients should see; while it is empty they see Coming soon.',
+    fields: s[4].reduce(function (out, l) {
+      var k = 'pf_' + s[0] + '_' + slug(l), kind = kindOf(k, l);
+      out.push({ k: k, l: l, t: 'toggle', d: false, g: 'Planned' });
+      if (kind && kind[0] === 'content') out.push({ k: k.replace(/^pf_/, 'pc_'), l: l + ': content (one per line: Title | text or https link)', t: 'textarea', d: '', g: 'Planned' });
+      return out;
+    }, []) };
 });

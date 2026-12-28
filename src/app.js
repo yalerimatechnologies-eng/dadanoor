@@ -5,6 +5,7 @@ import { dnDefaults as dnCfgDefaults, buildCss as dnBuildCss, DN_SCHEMA as DN_CF
 import './build.js';
 import { preloadAdhan, unlockAudio } from './soundAndSync.js';
 import * as MS from './mushaf.js';
+import * as FX from './features.js';
 import * as AZ from './azkar.js';
 import * as UI from './ui.js';
 import * as TH from './theme.js';
@@ -4373,3 +4374,19 @@ if (DN_PA) window.__dnBuzz = function () { DN_PA.buzz().catch(function () { try 
 
 /* dn-v38: readable buttons on light themes */
 ;(function () { const s = document.createElement('style'); s.textContent = 'div:has(>[data-mf-view="index"]),div:has(>[data-mf-lay="real"]):not(.noor-glass-card){background:#0b0d11;padding:.4rem;border-radius:1rem}.az{background:#07110e;padding:.6rem;border-radius:1.4rem}'; document.head.appendChild(s); })();
+
+/* dn-v39: every planned feature has a screen; switches stay off until you turn them on */
+;(function () {
+  const detail0 = dnFtDetail, list0 = dnFtList;
+  dnFtDetail = function (f) {
+    const b = FX.body(f, render);
+    if (b == null) return detail0(f);
+    return '<div class="noor-glass-card"><button class="dn-cm-chip" data-ft-back style="width:auto;padding:.5rem .9rem">Back</button><h3 style="font-size:1.05rem;font-weight:900;margin:.8rem 0 .2rem">' + dnEsc(f.l) + '</h3><div style="font-size:.7rem;opacity:.7;margin-bottom:.8rem">' + dnEsc(f.gt) + '</div>' + b + '</div>';
+  };
+  dnFtList = function () {
+    return list0().map(function (f) {
+      const k = FX.kind(f.k, f.l);
+      return Object.assign(f, { type: !k ? f.type : (k[0] === 'content' && !FX.content(f.k).length ? 'soon' : (k[0] === 'content' ? 'fx' : (f.type === 'soon' || f.type === 'countdown' ? 'fx' : f.type))) });
+    });
+  };
+})();

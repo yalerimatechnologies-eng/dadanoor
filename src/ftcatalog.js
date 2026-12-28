@@ -1,5 +1,5 @@
 import { PLAN } from './schema4.js';
-const SKIP = { platform: 1, ops: 1, commerce: 1 };
+const SKIP = {};
 export const MULS = {
   pf_ramadan_zakat_al_fitr_calculator: ['People', 'Amount for each person'],
   pf_ramadan_fidyah_calculator: ['Days missed', 'Cost of one meal']
@@ -19,5 +19,5 @@ export const FT = [];
 PLAN.forEach(function (p) {
   const g = p.id.slice(5);
   if (SKIP[g]) return;
-  p.fields.forEach(function (f) { FT.push({ k: f.k, l: f.l, g: g, gt: p.title, type: typeOf(f.k, f.l) }); });
+  p.fields.forEach(function (f) { if (f.k.indexOf('pf_') === 0) FT.push({ k: f.k, l: f.l, g: g, gt: p.title, type: typeOf(f.k, f.l) }); });
 });

@@ -5,3 +5,4 @@
 - New download page
 - Maintenance stays signed in until you log out
 - New download page showing phone and computer views
+- New features can now be switched on as they become available
